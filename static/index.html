@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dynamic Document-to-PDF Converter</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📄</text></svg>">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <style>
+        /* Custom scrollbar for better appearance */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #1f2937;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #4b5563;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #6b7280;
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-gray-100 h-screen overflow-hidden font-sans">
+    
+    <!-- Upload View -->
+    <div id="uploadView" class="flex flex-col items-center justify-center h-full transition-opacity duration-500">
+        <h1 class="text-4xl font-bold mb-4 text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-purple-500">
+            Document to PDF Converter
+        </h1>
+        <p class="text-gray-400 mb-8">Upload .tex, .html, .txt or .zip containing external assets.</p>
+        
+        <div id="dropZone" class="w-full max-w-2xl p-12 border-2 border-dashed border-gray-600 rounded-xl bg-gray-800/50 hover:bg-gray-800 transition-colors cursor-pointer flex flex-col items-center justify-center group relative overflow-hidden">
+            <!-- Loading Overlay -->
+            <div id="loadingOverlay" class="absolute inset-0 bg-gray-900/90 backdrop-blur-md hidden flex-col items-center justify-center z-10 px-8">
+                <div class="w-full max-w-md">
+                    <div class="flex justify-between items-end mb-2">
+                        <p id="loadingStatusText" class="text-blue-400 font-medium tracking-wide">Uploading...</p>
+                        <p id="loadingPercentageText" class="text-blue-300 font-bold text-lg">0%</p>
+                    </div>
+                    <div class="w-full bg-gray-700 rounded-full h-3 mb-4 overflow-hidden shadow-inner">
+                        <div id="loadingProgressBar" class="bg-gradient-to-r from-blue-600 to-purple-500 h-3 rounded-full transition-all duration-300 ease-out" style="width: 0%"></div>
+                    </div>
+                    <p id="loadingDetailText" class="text-gray-400 text-sm text-center">Preparing file transfer...</p>
+                </div>
+            </div>
+            
+            <svg class="w-16 h-16 text-gray-500 group-hover:text-blue-400 transition-colors mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path>
+            </svg>
+            <p class="text-lg font-medium text-gray-300">Drag & Drop your file here</p>
+            <p class="text-sm text-gray-500 mt-2">or click to browse</p>
+            <input type="file" id="fileInput" class="hidden" accept=".tex,.txt,.html,.zip">
+        </div>
+        <div id="errorMessage" class="mt-4 text-red-400 bg-red-900/20 border border-red-500/50 p-4 rounded-lg hidden w-full max-w-2xl text-left overflow-auto max-h-48 font-mono text-sm whitespace-pre-wrap shadow-inner"></div>
+    </div>
+
+    <!-- Split Pane View -->
+    <div id="splitView" class="hidden h-full flex flex-col">
+        <!-- Top bar -->
+        <div class="h-14 bg-gray-800 border-b border-gray-700 flex items-center justify-between px-6 shrink-0">
+            <h2 class="font-semibold text-lg text-gray-200" id="fileNameDisplay">Document Viewer</h2>
+            <button id="newConversionBtn" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-md text-sm font-medium transition-colors shadow-lg shadow-blue-500/20">
+                New Conversion
+            </button>
+        </div>
+        
+        <!-- Panes -->
+        <div class="flex-1 flex overflow-hidden">
+            <!-- Left Pane: Source Code -->
+            <div class="w-1/2 border-r border-gray-700 bg-gray-900 flex flex-col relative">
+                <div class="absolute top-0 left-0 w-full px-4 py-2 bg-gray-800/80 backdrop-blur border-b border-gray-700 text-xs font-mono text-gray-400 z-10 flex justify-between">
+                    <span>Source Document</span>
+                    <span id="sourceLanguage" class="text-blue-400"></span>
+                </div>
+                <pre id="sourceCode" class="flex-1 p-6 pt-12 overflow-auto text-sm font-mono text-gray-300 whitespace-pre-wrap break-words leading-relaxed"></pre>
+            </div>
+            
+            <!-- Right Pane: PDF Preview -->
+            <div class="w-1/2 bg-gray-800 flex flex-col">
+                <iframe id="pdfPreview" class="flex-1 w-full h-full border-none" title="PDF Preview"></iframe>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const dropZone = document.getElementById('dropZone');
+        const fileInput = document.getElementById('fileInput');
+        const uploadView = document.getElementById('uploadView');
+        const splitView = document.getElementById('splitView');
+        const sourceCode = document.getElementById('sourceCode');
+        const pdfPreview = document.getElementById('pdfPreview');
+        const newConversionBtn = document.getElementById('newConversionBtn');
+        const fileNameDisplay = document.getElementById('fileNameDisplay');
+        const errorMessage = document.getElementById('errorMessage');
+        const loadingOverlay = document.getElementById('loadingOverlay');
+        const sourceLanguage = document.getElementById('sourceLanguage');
+
+        // Allow clicking on drop zone to trigger file input
+        dropZone.addEventListener('click', () => fileInput.click());
+
+        // Drag and drop event handlers
+        ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+            dropZone.addEventListener(eventName, preventDefaults, false);
+        });
+
+        function preventDefaults(e) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+
+        ['dragenter', 'dragover'].forEach(eventName => {
+            dropZone.addEventListener(eventName, () => dropZone.classList.add('border-blue-500', 'bg-gray-800'));
+        });
+
+        ['dragleave', 'drop'].forEach(eventName => {
+            dropZone.addEventListener(eventName, () => dropZone.classList.remove('border-blue-500', 'bg-gray-800'));
+        });
+
+        dropZone.addEventListener('drop', handleDrop, false);
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) handleFiles(e.target.files[0]);
+        });
+
+        function handleDrop(e) {
+            const dt = e.dataTransfer;
+            const files = dt.files;
+            if (files.length > 0) {
+                handleFiles(files[0]);
+            }
+        }
+
+        async function extractSourceText(file) {
+            return new Promise((resolve, reject) => {
+                const name = file.name.toLowerCase();
+                
+                // If it's a zip file, use JSZip to extract the main file text
+                if (name.endsWith('.zip')) {
+                    sourceLanguage.textContent = 'ZIP Archive';
+                    JSZip.loadAsync(file).then(async (zip) => {
+                        // Check for standard entry points
+                        let targetFile = zip.file(/index\.html$/i)[0] || zip.file(/main\.tex$/i)[0];
+                        
+                        // If not found, look for any html or tex file
+                        if (!targetFile) {
+                            const files = Object.values(zip.files).filter(f => !f.dir);
+                            targetFile = files.find(f => f.name.toLowerCase().endsWith('.html')) || 
+                                         files.find(f => f.name.toLowerCase().endsWith('.tex'));
+                        }
+
+                        if (targetFile) {
+                            const ext = targetFile.name.split('.').pop().toUpperCase();
+                            sourceLanguage.textContent = `${ext} (from ZIP)`;
+                            const text = await targetFile.async("string");
+                            resolve(text);
+                        } else {
+                            resolve("/* No index.html or main.tex found in the archive to preview */");
+                        }
+                    }).catch(err => reject(err));
+                } else {
+                    // For single files, just read as text
+                    const ext = name.split('.').pop().toUpperCase();
+                    sourceLanguage.textContent = ext;
+                    const reader = new FileReader();
+                    reader.onload = (e) => resolve(e.target.result);
+                    reader.onerror = (e) => reject(e);
+                    reader.readAsText(file);
+                }
+            });
+        }
+
+        async function handleFiles(file) {
+            // Reset state
+            errorMessage.classList.add('hidden');
+            loadingOverlay.classList.remove('hidden');
+            loadingOverlay.classList.add('flex');
+            
+            try {
+                // Read source code for left pane
+                const textContent = await extractSourceText(file);
+                sourceCode.textContent = textContent;
+                fileNameDisplay.textContent = file.name;
+
+                // Send to backend via XMLHttpRequest for progress tracking
+                const formData = new FormData();
+                formData.append('file', file);
+
+                const statusText = document.getElementById('loadingStatusText');
+                const percentText = document.getElementById('loadingPercentageText');
+                const progressBar = document.getElementById('loadingProgressBar');
+                const detailText = document.getElementById('loadingDetailText');
+                
+                let simInterval;
+
+                const responseBlob = await new Promise((resolve, reject) => {
+                    const xhr = new XMLHttpRequest();
+                    xhr.open('POST', '/convert', true);
+                    xhr.responseType = 'blob';
+
+                    xhr.upload.onprogress = (e) => {
+                        if (e.lengthComputable) {
+                            const percentComplete = Math.round((e.loaded / e.total) * 100);
+                            progressBar.style.width = percentComplete + '%';
+                            percentText.textContent = percentComplete + '%';
+                            if (percentComplete === 100) {
+                                statusText.textContent = 'Converting Document...';
+                                detailText.textContent = 'This may take a few seconds';
+                                
+                                // Start simulated progress from 100 -> 95 (as a separate visual bar progress or just holding at 99)
+                                let fakePercent = 0;
+                                progressBar.style.width = '0%';
+                                progressBar.classList.replace('from-blue-600', 'from-purple-600');
+                                progressBar.classList.replace('to-purple-500', 'to-pink-500');
+                                
+                                simInterval = setInterval(() => {
+                                    if (fakePercent < 95) {
+                                        fakePercent += Math.random() * 5;
+                                        if(fakePercent > 95) fakePercent = 95;
+                                        progressBar.style.width = fakePercent + '%';
+                                        percentText.textContent = Math.round(fakePercent) + '%';
+                                    }
+                                }, 500);
+                            }
+                        }
+                    };
+
+                    xhr.onload = () => {
+                        clearInterval(simInterval);
+                        if (xhr.status >= 200 && xhr.status < 300) {
+                            progressBar.style.width = '100%';
+                            percentText.textContent = '100%';
+                            statusText.textContent = 'Complete!';
+                            detailText.textContent = 'Rendering PDF...';
+                            resolve(xhr.response);
+                        } else {
+                            // Try to read the blob as text to parse the JSON error
+                            const reader = new FileReader();
+                            reader.onload = () => {
+                                let errMsg = reader.result;
+                                try {
+                                    errMsg = JSON.parse(reader.result).detail || reader.result;
+                                } catch(e) {}
+                                reject(new Error(errMsg));
+                            };
+                            reader.readAsText(xhr.response);
+                        }
+                    };
+
+                    xhr.onerror = () => {
+                        clearInterval(simInterval);
+                        reject(new Error("Network Error"));
+                    };
+
+                    xhr.send(formData);
+                });
+
+                // Get PDF blob and inject into iframe
+                const pdfUrl = URL.createObjectURL(responseBlob);
+                
+                // Using #view=FitH ensures PDF fits the width nicely
+                pdfPreview.src = pdfUrl + '#view=FitH';
+
+                // Transition UI
+                uploadView.classList.add('hidden');
+                splitView.classList.remove('hidden');
+
+            } catch (error) {
+                console.error("Conversion failed:", error);
+                errorMessage.textContent = "Error: " + error.message;
+                errorMessage.classList.remove('hidden');
+            } finally {
+                loadingOverlay.classList.add('hidden');
+                loadingOverlay.classList.remove('flex');
+                fileInput.value = ''; // Reset input
+            }
+        }
+
+        newConversionBtn.addEventListener('click', () => {
+            const progressBar = document.getElementById('loadingProgressBar');
+            progressBar.classList.replace('from-purple-600', 'from-blue-600');
+            progressBar.classList.replace('to-pink-500', 'to-purple-500');
+            progressBar.style.width = '0%';
+            
+            // Clean up object URL to prevent memory leaks
+            if (pdfPreview.src) {
+                URL.revokeObjectURL(pdfPreview.src);
+                pdfPreview.src = '';
+            }
+            sourceCode.textContent = '';
+            
+            splitView.classList.add('hidden');
+            uploadView.classList.remove('hidden');
+        });
+    </script>
+</body>
+</html>

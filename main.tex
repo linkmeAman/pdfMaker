@@ -1,0 +1,427 @@
+%!TEX program = xelatex
+\documentclass[10.5pt, a4paper]{article}
+
+% ── Font ────────────────────────────────────────────────────────────────────
+% \usepackage{fontspec}
+% \setmainfont{Liberation Sans}[
+%   BoldFont       = Liberation Sans Bold,
+%   ItalicFont     = Liberation Sans Italic,
+%   BoldItalicFont = Liberation Sans Bold Italic
+% ]
+% \setmonofont{DejaVu Sans Mono}[Scale=0.82]
+
+% ── Page geometry ────────────────────────────────────────────────────────────
+\usepackage{geometry}
+\geometry{a4paper, top=18mm, bottom=18mm, left=20mm, right=20mm}
+
+% ── Colour ───────────────────────────────────────────────────────────────────
+\usepackage{xcolor}
+\definecolor{accent}{HTML}{1565C0}
+\definecolor{ink}{HTML}{1A1A2E}
+\definecolor{muted}{HTML}{4A5568}
+\definecolor{rulecolor}{HTML}{CBD5E0}
+
+% ── Section headings ─────────────────────────────────────────────────────────
+\usepackage{titlesec}
+\titleformat{\section}
+  {\large\bfseries\color{accent}}
+  {}{0em}{}
+  [\vspace{-3pt}\textcolor{rulecolor}{\hrule height 0.6pt}\vspace{5pt}]
+\titlespacing{\section}{0pt}{12pt}{0pt}
+
+% ── Lists ────────────────────────────────────────────────────────────────────
+\usepackage{enumitem}
+\setlist[itemize]{
+  leftmargin = 1.4em,
+  label      = \textcolor{accent}{\small$\bullet$},
+  itemsep    = 4pt,
+  parsep     = 0pt,
+  topsep     = 5pt,
+  partopsep  = 0pt
+}
+
+% ── Tables ───────────────────────────────────────────────────────────────────
+\usepackage{tabularx}
+\usepackage{array}
+
+% ── Hyperlinks ───────────────────────────────────────────────────────────────
+\usepackage{hyperref}
+\hypersetup{colorlinks=true, urlcolor=accent, hidelinks}
+
+% ── Misc ─────────────────────────────────────────────────────────────────────
+\usepackage{microtype}
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0pt}
+\color{ink}
+
+% ── Helpers ──────────────────────────────────────────────────────────────────
+\newcommand{\role}[3]{%
+  \textbf{\large #1} \hfill \textcolor{muted}{\small #3}\\
+  \textit{#2}\par\vspace{2pt}%
+}
+\newcommand{\projheader}[3]{%
+  \textbf{#1} \hfill \textcolor{muted}{\small #3}\\
+  \textit{\small #2}\par\vspace{2pt}%
+}
+\newcommand{\entryheader}[2]{%
+  \textbf{#1} \hfill \textcolor{muted}{\small #2}\\%
+}
+\newcommand{\sep}{\quad\textcolor{rulecolor}{|}\quad}
+
+% ════════════════════════════════════════════════════════════════════════════
+\begin{document}
+% ════════════════════════════════════════════════════════════════════════════
+
+% ── Header ───────────────────────────────────────────────────────────────────
+{\fontsize{22}{26}\selectfont\bfseries\color{accent}AMAN SINGH}\par
+\vspace{4pt}
+{\color{muted}\small
+  Mumbai, India\sep
+  +91-8454828137\sep
+  \href{mailto:amans27203@gmail.com}{amans27203@gmail.com}\sep
+  \href{https://linkedin.com/in/linkmeaman}{linkedin.com/in/linkmeaman}
+}\par
+\vspace{8pt}
+
+% ── Impact Statement ─────────────────────────────────────────────────────────
+{\itshape\color{ink}
+Backend engineer with 3+ years building and owning production systems at a product-based
+EdTech company. Co-led the migration of a 3-year-old internal CRM monolith
+(AngularJS + Core PHP) to a modern Next.js and FastAPI stack across 10+ business-critical
+modules. Decomposed a classroom A/V recording platform into Django microservices deployed
+on Raspberry Pi 4 edge nodes, enabling 50+ concurrent sessions. Engineered a Go-based
+AWS backup pipeline that runs 365+ times per year with zero manual intervention.
+Built a real-time communications hub processing 300+ daily Meta API messages over WebSockets.
+Comfortable owning systems end-to-end: schema design, implementation, deployment,
+security hardening, and iterative instrumentation.
+}\par
+\vspace{2pt}
+
+% ════════════════════════════════════════════════════════════════════════════
+\section{Technical Skills}
+% ════════════════════════════════════════════════════════════════════════════
+
+\begin{tabularx}{\textwidth}{@{} >{\bfseries}l X @{}}
+Languages         & PHP, Python, Go, JavaScript, SQL \\[3pt]
+Frameworks        & FastAPI, Django \\[3pt]
+Web \& APIs       & REST APIs, WebSockets, Webhook Processing, OAuth 2.0, JWT, PASETO,
+                    Meta Business API (Facebook, Instagram), Google Calendar API \\[3pt]
+Databases         & MySQL --- query optimisation, composite indexing, schema design,
+                    \texttt{EXPLAIN} analysis, slow query log profiling \\[3pt]
+Caching           & Redis --- cache-aside pattern, TTL-aware invalidation, key namespacing,
+                    per-user cache isolation \\[3pt]
+Cloud             & AWS: S3 (bucket policies, lifecycle rules), Lambda (event-driven
+                    scheduling, Go runtime), IAM (least-privilege roles, service principals) \\[3pt]
+DevOps \& Infra   & Docker, Nginx (reverse proxy, upstream load balancing, health probes),
+                    Linux, systemd, CI/CD, process management, log rotation \\[3pt]
+Auth \& Security  & PASETO v2, RBAC, JWT, OAuth 2.0, HMAC-SHA256 signature verification,
+                    IAM scoping, secrets handling, session-based auth migration \\[3pt]
+Tools             & Git, Postman, GitHub Copilot, OpenAI Codex, application monitoring \\[3pt]
+\end{tabularx}
+
+% ════════════════════════════════════════════════════════════════════════════
+\section{Professional Experience}
+% ════════════════════════════════════════════════════════════════════════════
+
+\role{Software Developer}{TickleRight Eduventures --- EdTech SaaS Product Company, Mumbai, India (Remote)}{Apr 2023 -- Present}
+
+\begin{itemize}
+
+% ── 1. CRM Migration ─────────────────────────────────────────────────────────
+\item \textbf{CRM Platform Modernisation ---
+  AngularJS + Core PHP $\rightarrow$ Next.js + FastAPI}
+
+  Co-led the full end-to-end migration of the company's internal CRM system from
+  a 3+ year-old monolithic stack (AngularJS frontend, Core PHP backend, MySQL) to a
+  modern architecture: Next.js frontend and FastAPI (Python) backend.
+  The system covered 10+ business-critical modules: student enrollment management,
+  inquiry and lead tracking, teacher-student assignment workflows, attendance records,
+  billing and fee management, and operations reporting.
+
+  The migration was executed incrementally to avoid production disruption --- modules
+  were decoupled, migrated, and verified in isolation before the next was touched.
+  On the backend, monolithic Core PHP scripts were re-architected into structured
+  RESTful FastAPI endpoints with Pydantic request validation, structured JSON error
+  responses, and auto-generated OpenAPI (Swagger) documentation.
+  This eliminated undocumented implicit contracts in the legacy API and significantly
+  reduced onboarding friction for new contributors. The AngularJS frontend was
+  replaced with a Next.js application, improving rendering performance and enabling
+  server-side rendering for data-heavy dashboard views.
+
+% ── 2. Auth overhaul ─────────────────────────────────────────────────────────
+\item \textbf{Authentication \& Authorisation Overhaul ---
+  Session Auth $\rightarrow$ PASETO + RBAC}
+
+  Restructured the entire authentication and authorisation layer during the CRM migration.
+  The legacy system used server-side session-based authentication with a flat permission
+  model --- any authenticated user could access any module, creating both security and
+  audit gaps. Replaced it with PASETO (Platform-Agnostic Security Tokens) v2 local tokens
+  and a Role-Based Access Control (RBAC) layer that defines explicit permission scopes
+  per role across all 10+ modules.
+
+  The choice of PASETO over JWT was deliberate and architecturally grounded. JWT's
+  algorithm-agnostic design introduces algorithm-confusion vulnerabilities: libraries that
+  accept a configurable \texttt{alg} header can be tricked into verifying RS256-signed tokens
+  as HS256, or accepting \texttt{alg: none} entirely. PASETO removes this class of
+  vulnerability by enforcing a single secure algorithm per version with no configurable
+  footgun. This closed all known authentication vulnerabilities present in the legacy system
+  and enforced least-privilege access boundaries across every module and API route.
+
+% ── 3. TRATOM Microservices ──────────────────────────────────────────────────
+\item \textbf{Microservices Decomposition of TRATOM ---
+  Monolith $\rightarrow$ Django Microservices on Raspberry Pi 4}
+
+  Diagnosed and resolved chronic CPU saturation and concurrent recording failures in
+  TRATOM, the company's internal A/V classroom recording platform. The original
+  architecture was a single monolithic Python process responsible for capturing audio
+  and video from connected cameras and microphones across all active classrooms
+  simultaneously. Because the process was not isolated per classroom, a spike in recording
+  load for one room would saturate shared CPU resources and cause recording failures
+  or encoding delays in others.
+
+  Re-architected the platform into independently deployable Django-based microservices,
+  with each service owning the full recording lifecycle for a single classroom: hardware
+  input capture, audio-video muxing, encoding, and file output. Services run as isolated
+  Linux processes managed by systemd, providing automatic restart on failure and independent
+  resource accounting. Each service is deployed directly on a Raspberry Pi 4 device
+  installed as an edge computing node inside its classroom, eliminating dependency on a
+  central recording server during sessions --- classrooms continue recording even if the
+  central server is temporarily unreachable.
+
+  Post-refactor: true concurrent recording across 50+ simultaneous classrooms, 25\%
+  reduction in per-session CPU utilisation on resource-constrained Raspberry Pi 4
+  hardware, and elimination of cross-session resource contention that had caused
+  recording failures during peak classroom hours.
+
+% ── 4. AWS Backup Pipeline ───────────────────────────────────────────────────
+\item \textbf{Automated Database Backup Pipeline --- Go + AWS S3 + Lambda + IAM}
+
+  Designed and implemented a fully automated daily backup system for the production
+  MySQL database (500GB+). The pipeline is written in Go and triggered by an AWS Lambda
+  scheduled event every 24 hours. Go was chosen over Python as the implementation language
+  for three specific engineering reasons: (1) significantly faster startup time reduces
+  Lambda cold-start overhead; (2) lower memory footprint reduces Lambda execution cost
+  at scale; (3) single-binary deployment eliminates runtime dependency management on the
+  Lambda execution environment. Development used GitHub Copilot for boilerplate acceleration,
+  while all architecture decisions, IAM scoping, secrets handling, and error recovery logic
+  were authored and owned directly.
+
+  The pipeline compresses the full MySQL database dump and uploads it to a dedicated
+  S3 bucket. A two-phase retention policy is enforced via a separate Lambda-triggered
+  Go script: local server snapshots older than 7 days are automatically purged to
+  reclaim disk space, and S3 objects older than 30 days are deleted --- maintaining a
+  rolling 30-day restore window at all times with no manual cleanup required.
+
+  AWS IAM roles and least-privilege bucket policies were configured to restrict S3
+  access exclusively to the backup service principal, eliminating broad credential
+  exposure and enforcing explicit security boundaries around production data.
+  The pipeline has run 365+ times per year with zero failures and zero manual
+  intervention since deployment.
+
+% ── 5. Meta Chat Platform ────────────────────────────────────────────────────
+\item \textbf{Real-Time Customer Communications Hub ---
+  FastAPI + WebSockets + Meta Business API}
+
+  Built an internal real-time messaging platform that consolidated the company's
+  Facebook Business and Instagram Business customer communication channels ---
+  previously managed across 3 separate tools with no unified view --- into a
+  single centralised dashboard for the support team.
+
+  The backend is a FastAPI application with a webhook ingestion pipeline that receives
+  incoming messages from Meta's Graph API, validates HMAC-SHA256 webhook signatures
+  to reject spoofed events, deduplicates messages by Meta message ID to handle Meta's
+  webhook retry behaviour, and persists all events to MySQL for audit history.
+  A WebSocket broadcast server pushes new messages to connected agents in real time,
+  achieving sub-100ms delivery latency from webhook receipt to dashboard display.
+  A multi-agent routing layer distributes incoming conversations across available support
+  staff based on agent availability and queue depth, with agents able to claim, reassign,
+  and close conversations from the dashboard. JWT-based authentication secures all API
+  endpoints and WebSocket upgrade requests. Per-endpoint rate limiting prevents Meta API
+  quota exhaustion from burst traffic. The system has processed 300+ daily customer
+  conversations across Facebook and Instagram with zero downtime since launch.
+
+% ── 6. Google Calendar ───────────────────────────────────────────────────────
+\item \textbf{Google Calendar Scheduling Automation ---
+  Google Calendar API + OAuth 2.0}
+
+  Replaced a fully manual scheduling process for 500+ weekly teacher-student events
+  with an automated booking and conflict-resolution engine built on the Google Calendar API.
+  Before automation, operations staff spent approximately 30 hours per month coordinating
+  session schedules across 100+ teachers via manual calendar entry and phone/email
+  follow-up. The automated system creates, updates, and cancels calendar events
+  programmatically using OAuth 2.0 service account credentials, enforces no-overlap
+  constraints across teacher calendars, and sends automated invite confirmations to
+  all participants. This eliminated all 30 hours/month of coordination overhead and
+  reduced scheduling errors to zero.
+
+% ── 7. MySQL ─────────────────────────────────────────────────────────────────
+\item \textbf{MySQL Database Performance Overhaul ---
+  Query Profiling + Composite Indexing}
+
+  Profiled the production MySQL database (500GB+) during peak student enrollment periods
+  where query timeouts were causing user-visible failures. Used \texttt{EXPLAIN} and
+  \texttt{EXPLAIN ANALYZE} to identify 15+ slow-running queries across the most
+  frequently hit tables, pinpointing missing indexes, full-table scans on large join
+  operations, and N+1 query patterns in ORM-generated SQL. Redesigned the indexing
+  strategy using composite indexes targeting the specific column orderings used in
+  high-frequency \texttt{WHERE} and \texttt{JOIN} clauses. Rewrote N+1 patterns with
+  explicit \texttt{JOIN}s and subquery elimination. Reduced critical query execution
+  time by 40\% and eliminated all peak-load timeout errors.
+
+% ── 8. Redis ─────────────────────────────────────────────────────────────────
+\item \textbf{Redis Caching Layer ---
+  Cache-Aside Pattern with TTL-Aware Invalidation}
+
+  Identified high-latency read bottlenecks on several frequently accessed API endpoints
+  serving 500+ concurrent users, where every request was hitting MySQL with no caching
+  layer in place. Introduced Redis using the cache-aside pattern: on a cache miss,
+  results are fetched from MySQL, serialised, and written to Redis with a calibrated
+  TTL; subsequent requests are served directly from Redis without touching the database.
+  Cache keys were namespaced per entity type and user context to prevent cross-user
+  data leakage. TTL values were calibrated per endpoint based on data freshness
+  requirements --- short TTLs for live enrollment counts, longer TTLs for relatively
+  static course metadata. Reduced P95 API response time from approximately 800ms to
+  under 150ms on the highest-traffic endpoints.
+
+% ── 9. Subscription engine ───────────────────────────────────────────────────
+\item \textbf{PHP Subscription Lifecycle Engine ---
+  Automated Renewal Workflows}
+
+  Architected a PHP-based subscription management system to automate the full student
+  account renewal lifecycle across 10,000+ active accounts spanning multiple subscription
+  tiers. The previous process required manual staff intervention for each renewal:
+  checking expiry dates, calculating prorated amounts, issuing renewal notices, and
+  updating account status in the database. The new system implements a state-machine-driven
+  renewal lifecycle running on a scheduled cron job: it identifies accounts approaching
+  expiry, calculates renewal amounts per tier, triggers automated payment workflows,
+  sends renewal confirmation notifications, and updates account status atomically.
+  Reduced manual processing time by 80\% and improved customer retention by 12\% through
+  timely, consistent automated reminders.
+
+% ── 10. CRM Features ─────────────────────────────────────────────────────────
+\item \textbf{CRM Enrollment, Assignment, and Inquiry Workflows}
+
+  Built CRM module features covering student enrollment management, teacher-to-student
+  assignment logic, and inquiry-to-enrollment funnel tracking. Enrollment workflows
+  handle intake form processing, document validation, fee collection status tracking,
+  and course assignment. Teacher assignment logic matches students to available teachers
+  based on subject, availability, and geographic constraints. Inquiry tracking follows
+  inbound leads from first contact through trial booking, demo completion, and final
+  enrollment, with automated stage transitions and operations team notifications at each
+  step. These features accelerated client onboarding by 30\% by eliminating manual
+  handoffs between workflow stages.
+
+% ── 11. CI/CD + Infra ────────────────────────────────────────────────────────
+\item \textbf{Nginx Load Balancing, CI/CD Pipeline, and Linux Server Infrastructure}
+
+  Configured Nginx as a reverse proxy and upstream load balancer across 3 application
+  servers using weighted round-robin balancing with active health check probes to
+  automatically remove failed nodes from rotation. Built a CI/CD pipeline with automated
+  deployment scripts that pull the latest build artifact, run pre-deployment smoke tests,
+  and perform zero-downtime rolling restarts via systemd service management --- reducing
+  release cycle time from 2 days of manual deployment coordination to under 4 hours of
+  fully automated delivery. Managed Linux server infrastructure including user permission
+  management, systemd service configuration, log rotation, and application monitoring
+  to maintain 99.9\% uptime for 10,000+ active platform users.
+
+\end{itemize}
+
+% ════════════════════════════════════════════════════════════════════════════
+\section{Key Projects}
+% ════════════════════════════════════════════════════════════════════════════
+
+\projheader{Meta Chat Integration Platform}%
+  {FastAPI \textperiodcentered{} React.js \textperiodcentered{} Meta Business API \textperiodcentered{} MySQL \textperiodcentered{} WebSockets \textperiodcentered{} JWT \textperiodcentered{} Redis}%
+  {2024}
+
+\begin{itemize}
+
+\item \textbf{Problem:} The support team managed Facebook Business and Instagram Business
+  conversations through 3 entirely separate tools, with no shared view, no unified history,
+  and no way to assign or track conversations across agents. Messages were regularly missed,
+  and response time had no measurable baseline.
+
+\item \textbf{Webhook ingestion pipeline:} Built a FastAPI endpoint to receive incoming
+  messages from Meta's Graph API. Validates HMAC-SHA256 payload signatures on every
+  incoming webhook to reject spoofed or replayed events. Deduplicates messages by Meta
+  message ID to handle Meta's webhook retry behaviour --- Meta retries delivery up to
+  several times on non-200 responses, so idempotent processing was essential.
+  All events are persisted to MySQL for full audit history and replay capability.
+
+\item \textbf{Real-time delivery:} Implemented a WebSocket broadcast server that pushes
+  new messages to all connected agent dashboard sessions within milliseconds of webhook
+  receipt. The React.js frontend maintains a persistent WebSocket connection per agent
+  session with automatic reconnection logic for dropped connections.
+
+\item \textbf{Multi-agent routing:} Designed a conversation routing layer that assigns
+  incoming conversations to agents based on availability and current queue depth.
+  Agents can claim unassigned conversations, reassign to another agent, or close
+  resolved conversations. All routing state is persisted in MySQL and reflected in
+  real time across all connected sessions.
+
+\item \textbf{Auth and rate limiting:} JWT authentication secures all API endpoints
+  and WebSocket upgrade handshakes. Per-endpoint rate limiting prevents Meta API
+  quota exhaustion from burst traffic patterns.
+
+\item \textbf{Outcome:} System has handled 300+ daily customer conversations across
+  Facebook and Instagram channels with zero downtime since launch.
+
+\end{itemize}
+
+\vspace{6pt}
+
+\projheader{TRATOM --- A/V Classroom Recording Platform}%
+  {Python \textperiodcentered{} Django \textperiodcentered{} Microservices \textperiodcentered{} Raspberry Pi 4 \textperiodcentered{} Linux \textperiodcentered{} systemd}%
+  {2023--2024}
+
+\begin{itemize}
+
+\item \textbf{Root cause:} The original monolithic Python process shared CPU, memory,
+  and I/O resources across all active classroom sessions. Under concurrent load, resource
+  contention between sessions caused encoding delays and outright recording failures during
+  peak classroom hours when multiple rooms recorded simultaneously.
+
+\item \textbf{Architecture decision:} Re-architected into independently deployable
+  Django-based microservices. Each service owns the full recording lifecycle for
+  exactly one classroom: hardware input capture from connected cameras and microphones,
+  audio-video muxing, encoding, and file output. No shared state between services.
+
+\item \textbf{Deployment model:} Each service runs as an isolated Linux process managed
+  by systemd on a Raspberry Pi 4 device installed as an edge computing node inside
+  its classroom. This means recording is fully local --- sessions continue uninterrupted
+  even if the central application server is unreachable.
+
+\item \textbf{Outcome:} 50+ simultaneous classroom recordings now supported concurrently.
+  25\% reduction in per-session CPU utilisation on Raspberry Pi 4 hardware.
+  Zero cross-session resource contention failures since deployment.
+
+\end{itemize}
+
+% ════════════════════════════════════════════════════════════════════════════
+\section{Education}
+% ════════════════════════════════════════════════════════════════════════════
+
+\entryheader{Bachelor of Science in Information Technology --- University of Mumbai}{2020--2023}
+\textcolor{muted}{\small Mumbai, India}
+
+\begin{itemize}
+  \item CGPA: 6.98 / 10.0
+  \item Relevant Coursework: Distributed Systems, Database Management Systems,
+        Data Structures and Algorithms, Computer Networks, Operating Systems
+\end{itemize}
+
+% ════════════════════════════════════════════════════════════════════════════
+\section{Certifications}
+% ════════════════════════════════════════════════════════════════════════════
+
+\entryheader{Oracle Cloud Infrastructure 2025 --- Generative AI Professional \textbar{} Oracle}{2025}
+
+\begin{itemize}
+  \item Covers generative AI fundamentals, OCI AI Services (OCI Generative AI, Vision,
+        Language, Speech), prompt engineering, Retrieval-Augmented Generation (RAG)
+        architectures, embedding models, vector databases, and deploying AI workloads
+        on Oracle Cloud Infrastructure.
+\end{itemize}
+
+\end{document}
