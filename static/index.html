@@ -7,48 +7,44 @@
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📄</text></svg>">
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <!-- Monaco Editor AMD loader -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.44.0/min/vs/loader.min.js"></script>
     <style>
-        /* Custom scrollbar */
         ::-webkit-scrollbar { width: 8px; height: 8px; }
         ::-webkit-scrollbar-track { background: #1f2937; }
         ::-webkit-scrollbar-thumb { background: #4b5563; border-radius: 4px; }
         ::-webkit-scrollbar-thumb:hover { background: #6b7280; }
 
-        /* Editor textarea — remove default focus ring, keep cursor style */
-        #sourceEditor {
-            resize: none;
-            outline: none;
-            tab-size: 4;
-            -moz-tab-size: 4;
-            caret-color: #60a5fa;
-        }
-
-        /* Gutter line numbers */
-        #editorGutter {
-            user-select: none;
-            pointer-events: none;
-        }
-
-        /* Recompile button pulse when dirty */
         @keyframes pulse-ring {
             0%   { box-shadow: 0 0 0 0 rgba(139, 92, 246, 0.6); }
             70%  { box-shadow: 0 0 0 6px rgba(139, 92, 246, 0); }
             100% { box-shadow: 0 0 0 0 rgba(139, 92, 246, 0); }
         }
         .btn-dirty { animation: pulse-ring 1.5s ease-out infinite; }
-
-        /* Spinner */
         @keyframes spin { to { transform: rotate(360deg); } }
         .spin { animation: spin 0.7s linear infinite; }
-
-        /* Status dot */
         @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.2} }
         .blink { animation: blink 1s ease-in-out infinite; }
+
+        /* Toast animations */
+        @keyframes slideInRight {
+            from { transform: translateX(100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+        @keyframes fadeOut {
+            from { opacity: 1; }
+            to { opacity: 0; }
+        }
+        .toast-enter { animation: slideInRight 0.3s ease-out forwards; }
+        .toast-exit { animation: fadeOut 0.3s ease-out forwards; }
     </style>
 </head>
 <body class="bg-gray-900 text-gray-100 h-screen overflow-hidden font-sans">
 
-    <!-- ═══════════════════════════════════ UPLOAD VIEW ═══════════════════════════════════ -->
+    <!-- Toast Container -->
+    <div id="toastContainer" class="fixed top-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- UPLOAD VIEW -->
     <div id="uploadView" class="flex flex-col items-center justify-center h-full transition-opacity duration-500">
         <h1 class="text-4xl font-bold mb-4 text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-purple-500">
             Document to PDF Converter
@@ -56,7 +52,7 @@
         <p class="text-gray-400 mb-8">Upload .tex, .html, .txt or .zip containing external assets.</p>
 
         <div id="dropZone" class="w-full max-w-2xl p-12 border-2 border-dashed border-gray-600 rounded-xl bg-gray-800/50 hover:bg-gray-800 transition-colors cursor-pointer flex flex-col items-center justify-center group relative overflow-hidden">
-            <!-- Loading Overlay (upload phase) -->
+            <!-- Loading Overlay -->
             <div id="loadingOverlay" class="absolute inset-0 bg-gray-900/90 backdrop-blur-md hidden flex-col items-center justify-center z-10 px-8">
                 <div class="w-full max-w-md">
                     <div class="flex justify-between items-end mb-2">
@@ -77,11 +73,10 @@
             <p class="text-sm text-gray-500 mt-2">or click to browse</p>
             <input type="file" id="fileInput" class="hidden" accept=".tex,.txt,.html,.zip">
         </div>
-        <div id="errorMessage" class="mt-4 text-red-400 bg-red-900/20 border border-red-500/50 p-4 rounded-lg hidden w-full max-w-2xl text-left overflow-auto max-h-48 font-mono text-sm whitespace-pre-wrap shadow-inner"></div>
     </div>
 
-    <!-- ═══════════════════════════════════ SPLIT PANE VIEW ═══════════════════════════════════ -->
-    <div id="splitView" class="hidden h-full flex flex-col">
+    <!-- SPLIT PANE VIEW -->
+    <div id="splitView" class="hidden h-full flex flex-col relative">
 
         <!-- Top bar -->
         <div class="h-14 bg-gray-800 border-b border-gray-700 flex items-center justify-between px-6 shrink-0 gap-4">
@@ -103,16 +98,6 @@
                     </svg>
                     <span id="recompileBtnText">Recompile</span>
                 </button>
-                <!-- Recompile progress bar (inline, inside split view) -->
-                <div id="recompileProgressWrap" class="hidden flex-col gap-1 w-40">
-                    <div class="flex justify-between text-xs text-gray-400">
-                        <span id="recompileStatusLabel">Converting...</span>
-                        <span id="recompilePercent">0%</span>
-                    </div>
-                    <div class="w-full bg-gray-700 rounded-full h-1.5 overflow-hidden">
-                        <div id="recompileBar" class="bg-gradient-to-r from-violet-500 to-pink-500 h-1.5 rounded-full transition-all duration-300" style="width:0%"></div>
-                    </div>
-                </div>
                 <button id="newConversionBtn" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-md text-sm font-medium transition-colors shadow-lg shadow-blue-500/20">
                     New Conversion
                 </button>
@@ -121,423 +106,217 @@
 
         <!-- Panes -->
         <div class="flex-1 flex overflow-hidden">
-
-            <!-- Left Pane: Editable Source Editor -->
-            <div class="w-1/2 border-r border-gray-700 bg-gray-900 flex flex-col relative">
-                <!-- Pane header -->
-                <div class="px-4 py-2 bg-gray-800/80 backdrop-blur border-b border-gray-700 text-xs font-mono text-gray-400 flex justify-between items-center shrink-0">
+            <!-- Left Pane: Monaco Editor -->
+            <!-- Editor Pane (Full Width) -->
+            <div class="w-full bg-gray-900 flex flex-col relative">
+                <div class="px-4 py-2 bg-gray-800/80 backdrop-blur border-b border-gray-700 text-xs font-mono text-gray-400 flex justify-between items-center shrink-0 z-10">
                     <span class="text-gray-400">Source Editor</span>
                     <div class="flex items-center gap-3">
                         <span id="sourceLanguage" class="text-blue-400 uppercase"></span>
-                        <span class="text-gray-600 text-xs">Ctrl+S to recompile</span>
                     </div>
                 </div>
-                <!-- Editor: gutter + textarea side by side -->
-                <div class="flex flex-1 overflow-hidden">
-                    <!-- Line number gutter -->
-                    <div id="editorGutter" class="text-right text-xs font-mono text-gray-600 bg-gray-900 border-r border-gray-800 py-4 px-2 overflow-hidden select-none shrink-0 leading-relaxed min-w-[2.5rem]">
-                        <div id="gutterLines"></div>
-                    </div>
-                    <!-- Actual textarea -->
-                    <textarea
-                        id="sourceEditor"
-                        class="flex-1 p-4 text-sm font-mono text-gray-300 bg-gray-900 leading-relaxed overflow-auto"
-                        spellcheck="false"
-                        autocorrect="off"
-                        autocapitalize="off"
-                    ></textarea>
-                </div>
-                <!-- Inline error inside the editor pane (split view) -->
-                <div id="editorError" class="hidden border-t border-red-800 bg-red-950/60 text-red-400 font-mono text-xs p-3 overflow-auto max-h-32 whitespace-pre-wrap leading-relaxed shrink-0"></div>
+                <!-- Monaco container -->
+                <div id="monacoContainer" class="flex-1 w-full h-full"></div>
             </div>
+        </div>
 
-            <!-- Right Pane: PDF Preview -->
-            <div class="w-1/2 bg-gray-800 flex flex-col relative">
-                <div class="px-4 py-2 bg-gray-800/80 backdrop-blur border-b border-gray-700 text-xs font-mono text-gray-400 flex justify-between shrink-0">
-                    <span>PDF Preview</span>
-                    <span id="pdfStatus" class="text-green-400 hidden">✓ Up to date</span>
+        <!-- Terminal / Logs UI (Overlay at bottom) -->
+        <div id="logPanel" class="absolute bottom-0 left-0 w-full h-48 bg-black/90 border-t border-gray-700 transform translate-y-full transition-transform duration-300 flex flex-col z-20">
+            <div class="px-4 py-1.5 bg-gray-800/80 flex justify-between items-center border-b border-gray-700 shrink-0">
+                <div class="flex items-center gap-2 text-xs font-mono text-gray-300">
+                    <svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 9l3 3-3 3m5 0h3M4 17h16a2 2 0 002-2V7a2 2 0 00-2-2H4a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
+                    Compilation Logs
                 </div>
-                <!-- Recompile overlay on the PDF pane -->
-                <div id="pdfOverlay" class="absolute inset-0 top-9 bg-gray-900/70 backdrop-blur-sm hidden flex-col items-center justify-center z-10">
-                    <svg class="w-8 h-8 text-violet-400 spin mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
-                    </svg>
-                    <p class="text-violet-300 text-sm font-medium">Recompiling...</p>
-                </div>
-                <iframe id="pdfPreview" class="flex-1 w-full h-full border-none" title="PDF Preview"></iframe>
+                <button id="closeLogBtn" class="text-gray-500 hover:text-gray-300">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
             </div>
+            <div id="logOutput" class="flex-1 p-3 overflow-y-auto font-mono text-xs text-green-400 whitespace-pre-wrap"></div>
         </div>
     </div>
 
     <script>
+        // ─────────────────────── Toasts ───────────────────────
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            toast.className = `toast-enter flex items-center p-4 w-full max-w-xs text-gray-100 rounded-lg shadow-lg pointer-events-auto ${type === 'error' ? 'bg-red-900 border border-red-700' : type === 'success' ? 'bg-green-900 border border-green-700' : 'bg-gray-800 border border-gray-600'}`;
+            toast.innerHTML = `<div class="text-sm font-normal truncate">${message}</div>`;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.classList.replace('toast-enter', 'toast-exit');
+                setTimeout(() => toast.remove(), 300);
+            }, 4000);
+        }
+
         // ─────────────────────── Element refs ───────────────────────
-        const dropZone             = document.getElementById('dropZone');
-        const fileInput            = document.getElementById('fileInput');
-        const uploadView           = document.getElementById('uploadView');
-        const splitView            = document.getElementById('splitView');
-        const sourceEditor         = document.getElementById('sourceEditor');
-        const gutterLines          = document.getElementById('gutterLines');
-        const pdfPreview           = document.getElementById('pdfPreview');
-        const newConversionBtn     = document.getElementById('newConversionBtn');
-        const recompileBtn         = document.getElementById('recompileBtn');
-        const recompileBtnText     = document.getElementById('recompileBtnText');
-        const recompileIcon        = document.getElementById('recompileIcon');
-        const recompileProgressWrap= document.getElementById('recompileProgressWrap');
-        const recompileBar         = document.getElementById('recompileBar');
-        const recompilePercent     = document.getElementById('recompilePercent');
-        const recompileStatusLabel = document.getElementById('recompileStatusLabel');
-        const pdfOverlay           = document.getElementById('pdfOverlay');
-        const pdfStatus            = document.getElementById('pdfStatus');
-        const fileNameDisplay      = document.getElementById('fileNameDisplay');
-        const errorMessage         = document.getElementById('errorMessage');
-        const editorError          = document.getElementById('editorError');
-        const loadingOverlay       = document.getElementById('loadingOverlay');
-        const sourceLanguage       = document.getElementById('sourceLanguage');
-        const statusIndicator      = document.getElementById('statusIndicator');
-        const statusDot            = document.getElementById('statusDot');
-        const statusText           = document.getElementById('statusText');
+        const dropZone = document.getElementById('dropZone');
+        const fileInput = document.getElementById('fileInput');
+        const uploadView = document.getElementById('uploadView');
+        const splitView = document.getElementById('splitView');
+        const monacoContainer = document.getElementById('monacoContainer');
+        const newConversionBtn = document.getElementById('newConversionBtn');
+        const recompileBtn = document.getElementById('recompileBtn');
+        const recompileBtnText = document.getElementById('recompileBtnText');
+        const recompileIcon = document.getElementById('recompileIcon');
+        const fileNameDisplay = document.getElementById('fileNameDisplay');
+        const loadingOverlay = document.getElementById('loadingOverlay');
+        const sourceLanguage = document.getElementById('sourceLanguage');
+        
+        const logPanel = document.getElementById('logPanel');
+        const logOutput = document.getElementById('logOutput');
+        const closeLogBtn = document.getElementById('closeLogBtn');
 
-        // ─────────────────────── State ───────────────────────
+        // State
+        let editor = null;
         let currentFileName = '';
-        let currentFileExt  = '';
-        let isDirty         = false;
-        let recompiling     = false;
+        let currentFileExt = '';
+        let recompiling = false;
+        let isDirty = false;
+        let ws = null;
 
-        // ─────────────────────── Line number gutter ───────────────────────
-        function updateGutter() {
-            const lines = sourceEditor.value.split('\n').length;
-            let html = '';
-            for (let i = 1; i <= lines; i++) {
-                html += `<div>${i}</div>`;
-            }
-            gutterLines.innerHTML = html;
-            // Sync scroll
-            gutterLines.parentElement.querySelector('#gutterLines').scrollTop = sourceEditor.scrollTop;
-        }
+        // ─────────────────────── Monaco Init ───────────────────────
+        require.config({ paths: { 'vs': 'https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.44.0/min/vs' }});
+        require(['vs/editor/editor.main'], function() {
+            editor = monaco.editor.create(monacoContainer, {
+                value: '',
+                language: 'plaintext',
+                theme: 'vs-dark',
+                automaticLayout: true,
+                minimap: { enabled: false },
+                scrollBeyondLastLine: false,
+                wordWrap: 'on'
+            });
 
-        sourceEditor.addEventListener('input', () => {
-            updateGutter();
-            markDirty();
-        });
-
-        sourceEditor.addEventListener('scroll', () => {
-            // Sync gutter scroll
-            gutterLines.style.marginTop = `-${sourceEditor.scrollTop}px`;
-        });
-
-        // Tab key support inside editor
-        sourceEditor.addEventListener('keydown', (e) => {
-            if (e.key === 'Tab') {
-                e.preventDefault();
-                const start = sourceEditor.selectionStart;
-                const end   = sourceEditor.selectionEnd;
-                sourceEditor.value = sourceEditor.value.substring(0, start) + '    ' + sourceEditor.value.substring(end);
-                sourceEditor.selectionStart = sourceEditor.selectionEnd = start + 4;
-                updateGutter();
-            }
-            // Ctrl+S / Cmd+S → recompile
-            if ((e.ctrlKey || e.metaKey) && e.key === 's') {
-                e.preventDefault();
-                triggerRecompile();
-            }
-        });
-
-        // ─────────────────────── Dirty / status helpers ───────────────────────
-        function markDirty() {
-            if (!isDirty) {
-                isDirty = true;
-                recompileBtn.classList.add('btn-dirty');
-                pdfStatus.classList.add('hidden');
-                setStatus('edited', 'Unsaved changes');
-            }
-        }
-
-        function markClean() {
-            isDirty = false;
-            recompileBtn.classList.remove('btn-dirty');
-            pdfStatus.classList.remove('hidden');
-            setStatus('ok', 'Up to date');
-        }
-
-        function setStatus(state, label) {
-            statusIndicator.classList.remove('hidden');
-            statusText.textContent = label;
-            statusDot.className = 'w-1.5 h-1.5 rounded-full';
-            if (state === 'ok')       { statusDot.classList.add('bg-green-400'); }
-            else if (state === 'edited') { statusDot.classList.add('bg-yellow-400', 'blink'); }
-            else if (state === 'busy')   { statusDot.classList.add('bg-violet-400', 'blink'); }
-            else if (state === 'error')  { statusDot.classList.add('bg-red-400'); }
-        }
-
-        // ─────────────────────── Upload drag-and-drop ───────────────────────
-        dropZone.addEventListener('click', () => fileInput.click());
-
-        ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(ev => {
-            dropZone.addEventListener(ev, e => { e.preventDefault(); e.stopPropagation(); });
-        });
-        ['dragenter', 'dragover'].forEach(ev =>
-            dropZone.addEventListener(ev, () => dropZone.classList.add('border-blue-500', 'bg-gray-800'))
-        );
-        ['dragleave', 'drop'].forEach(ev =>
-            dropZone.addEventListener(ev, () => dropZone.classList.remove('border-blue-500', 'bg-gray-800'))
-        );
-
-        dropZone.addEventListener('drop', e => {
-            const files = e.dataTransfer.files;
-            if (files.length > 0) handleFiles(files[0]);
-        });
-        fileInput.addEventListener('change', e => {
-            if (e.target.files.length > 0) handleFiles(e.target.files[0]);
-        });
-
-        // ─────────────────────── Extract source text for editor ───────────────────────
-        async function extractSourceText(file) {
-            return new Promise((resolve, reject) => {
-                const name = file.name.toLowerCase();
-                if (name.endsWith('.zip')) {
-                    sourceLanguage.textContent = 'ZIP';
-                    JSZip.loadAsync(file).then(async zip => {
-                        let target = zip.file(/index\.html$/i)[0] || zip.file(/main\.tex$/i)[0];
-                        if (!target) {
-                            const all = Object.values(zip.files).filter(f => !f.dir);
-                            target = all.find(f => f.name.toLowerCase().endsWith('.html'))
-                                  || all.find(f => f.name.toLowerCase().endsWith('.tex'));
-                        }
-                        if (target) {
-                            const ext = target.name.split('.').pop();
-                            sourceLanguage.textContent = ext.toUpperCase() + ' (from ZIP)';
-                            currentFileExt = '.' + ext;
-                            resolve(await target.async('string'));
-                        } else {
-                            resolve('/* No index.html or main.tex found in ZIP */');
-                        }
-                    }).catch(reject);
-                } else {
-                    const ext = name.split('.').pop();
-                    sourceLanguage.textContent = ext.toUpperCase();
-                    currentFileExt = '.' + ext;
-                    const reader = new FileReader();
-                    reader.onload = e => resolve(e.target.result);
-                    reader.onerror = reject;
-                    reader.readAsText(file);
+            editor.onDidChangeModelContent(() => {
+                if (!isDirty) {
+                    isDirty = true;
+                    recompileBtn.classList.add('btn-dirty');
                 }
             });
-        }
 
-        // ─────────────────────── Core convert function (shared) ───────────────────────
-        /**
-         * Sends a file blob to /convert and returns a PDF blob.
-         * progressFn(percent, phase) is called with updates.
-         */
-        function sendToConvert(blob, filename, progressFn) {
-            return new Promise((resolve, reject) => {
-                const formData = new FormData();
-                formData.append('file', blob, filename);
-
-                const xhr = new XMLHttpRequest();
-                xhr.open('POST', '/convert', true);
-                xhr.responseType = 'blob';
-                let simInterval;
-
-                xhr.upload.onprogress = e => {
-                    if (e.lengthComputable) {
-                        const pct = Math.round((e.loaded / e.total) * 100);
-                        progressFn(pct, 'upload');
-                        if (pct === 100) {
-                            progressFn(0, 'convert-start');
-                            let fake = 0;
-                            simInterval = setInterval(() => {
-                                if (fake < 95) {
-                                    fake += Math.random() * 6;
-                                    if (fake > 95) fake = 95;
-                                    progressFn(Math.round(fake), 'convert');
-                                }
-                            }, 500);
-                        }
-                    }
-                };
-
-                xhr.onload = () => {
-                    clearInterval(simInterval);
-                    if (xhr.status >= 200 && xhr.status < 300) {
-                        progressFn(100, 'done');
-                        resolve(xhr.response);
-                    } else {
-                        const reader = new FileReader();
-                        reader.onload = () => {
-                            let msg = reader.result;
-                            try { msg = JSON.parse(reader.result).detail || msg; } catch {}
-                            reject(new Error(msg));
-                        };
-                        reader.readAsText(xhr.response);
-                    }
-                };
-                xhr.onerror = () => { clearInterval(simInterval); reject(new Error('Network Error')); };
-                xhr.send(formData);
+            editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, function() {
+                triggerRecompile();
             });
-        }
+        });
 
-        // ─────────────────────── Initial upload handler ───────────────────────
+        // ─────────────────────── Upload ───────────────────────
+        dropZone.addEventListener('click', () => fileInput.click());
+        fileInput.addEventListener('change', e => { if (e.target.files.length > 0) handleFiles(e.target.files[0]); });
+
         async function handleFiles(file) {
-            errorMessage.classList.add('hidden');
             loadingOverlay.classList.remove('hidden');
             loadingOverlay.classList.add('flex');
-
-            const statusText2  = document.getElementById('loadingStatusText');
-            const percentText2 = document.getElementById('loadingPercentageText');
-            const progressBar2 = document.getElementById('loadingProgressBar');
-            const detailText2  = document.getElementById('loadingDetailText');
-
+            
             try {
-                const textContent = await extractSourceText(file);
-                currentFileName   = file.name;
-                fileNameDisplay.textContent = file.name;
-
-                // Populate editor
-                sourceEditor.value = textContent;
-                updateGutter();
-
-                const progressFn = (pct, phase) => {
-                    if (phase === 'upload') {
-                        progressBar2.style.width = pct + '%';
-                        percentText2.textContent = pct + '%';
-                    } else if (phase === 'convert-start') {
-                        statusText2.textContent  = 'Converting Document...';
-                        detailText2.textContent  = 'This may take a few seconds';
-                        progressBar2.style.width = '0%';
-                        progressBar2.classList.replace('from-blue-600', 'from-purple-600');
-                        progressBar2.classList.replace('to-purple-500', 'to-pink-500');
-                    } else if (phase === 'convert') {
-                        progressBar2.style.width = pct + '%';
-                        percentText2.textContent = pct + '%';
-                    } else if (phase === 'done') {
-                        progressBar2.style.width = '100%';
-                        percentText2.textContent = '100%';
-                        statusText2.textContent  = 'Complete!';
-                        detailText2.textContent  = 'Rendering PDF...';
+                const name = file.name.toLowerCase();
+                currentFileName = file.name;
+                currentFileExt = '.' + name.split('.').pop();
+                
+                let textContent = "";
+                if (name.endsWith('.zip')) {
+                    const zip = await JSZip.loadAsync(file);
+                    let target = zip.file(/index\.html$/i)[0] || zip.file(/main\.tex$/i)[0];
+                    if (target) {
+                        textContent = await target.async('string');
+                        sourceLanguage.textContent = 'ZIP';
                     }
-                };
+                } else {
+                    sourceLanguage.textContent = currentFileExt.toUpperCase().replace('.', '');
+                    textContent = await new Promise(res => {
+                        const reader = new FileReader();
+                        reader.onload = e => res(e.target.result);
+                        reader.readAsText(file);
+                    });
+                }
 
-                const pdfBlob = await sendToConvert(file, file.name, progressFn);
-                setPdfPreview(pdfBlob);
-
+                fileNameDisplay.textContent = file.name;
+                if (editor) {
+                    editor.setValue(textContent);
+                }
+                
                 uploadView.classList.add('hidden');
                 splitView.classList.remove('hidden');
-                markClean();
-
-            } catch (err) {
-                console.error('Conversion failed:', err);
-                errorMessage.textContent = 'Error: ' + err.message;
-                errorMessage.classList.remove('hidden');
-            } finally {
                 loadingOverlay.classList.add('hidden');
-                loadingOverlay.classList.remove('flex');
-                // Reset upload bar colours for next time
-                progressBar2.classList.replace('from-purple-600', 'from-blue-600');
-                progressBar2.classList.replace('to-pink-500', 'to-purple-500');
-                progressBar2.style.width = '0%';
-                percentText2.textContent = '0%';
-                statusText2.textContent  = 'Uploading...';
-                detailText2.textContent  = 'Preparing file transfer...';
-                fileInput.value = '';
+            } catch(e) {
+                showToast(e.message, 'error');
+                loadingOverlay.classList.add('hidden');
             }
         }
 
-        // ─────────────────────── Recompile handler ───────────────────────
+        // ─────────────────────── Recompile & Download ───────────────────────
         async function triggerRecompile() {
-            if (recompiling) return;
+            if (recompiling || !editor) return;
             recompiling = true;
-
-            // UI: busy state
             recompileBtn.disabled = true;
-            recompileBtn.classList.remove('btn-dirty');
             recompileBtnText.textContent = 'Compiling...';
             recompileIcon.classList.add('spin');
-            recompileProgressWrap.classList.remove('hidden');
-            recompileProgressWrap.classList.add('flex');
-            pdfOverlay.classList.remove('hidden');
-            pdfOverlay.classList.add('flex');
-            editorError.classList.add('hidden');
-            setStatus('busy', 'Compiling...');
-            recompileBar.style.width = '0%';
-            recompilePercent.textContent = '0%';
+            logOutput.textContent = '';
+            logPanel.classList.remove('translate-y-full');
 
+            const content = editor.getValue();
+            const formData = new FormData();
+            formData.append('file', new Blob([content]), currentFileName);
+            
             try {
-                const content  = sourceEditor.value;
-                const mimeType = currentFileExt === '.html' ? 'text/html'
-                               : currentFileExt === '.tex'  ? 'application/x-tex'
-                               : 'text/plain';
-                const blob     = new Blob([content], { type: mimeType });
-                const filename = currentFileName || ('document' + currentFileExt);
-
-                const progressFn = (pct, phase) => {
-                    if (phase === 'upload') {
-                        recompileBar.style.width = pct + '%';
-                        recompilePercent.textContent = pct + '%';
-                        recompileStatusLabel.textContent = 'Uploading...';
-                    } else if (phase === 'convert-start') {
-                        recompileBar.style.width = '0%';
-                        recompileStatusLabel.textContent = 'Converting...';
-                    } else if (phase === 'convert') {
-                        recompileBar.style.width = pct + '%';
-                        recompilePercent.textContent = pct + '%';
-                    } else if (phase === 'done') {
-                        recompileBar.style.width = '100%';
-                        recompilePercent.textContent = '100%';
-                    }
-                };
-
-                const pdfBlob = await sendToConvert(blob, filename, progressFn);
-                setPdfPreview(pdfBlob);
-                markClean();
-
-            } catch (err) {
-                console.error('Recompile failed:', err);
-                editorError.textContent = '✗  ' + err.message;
-                editorError.classList.remove('hidden');
-                setStatus('error', 'Compile error');
-            } finally {
-                recompiling = false;
-                recompileBtn.disabled = false;
-                recompileBtnText.textContent = 'Recompile';
-                recompileIcon.classList.remove('spin');
-                recompileProgressWrap.classList.add('hidden');
-                recompileProgressWrap.classList.remove('flex');
-                pdfOverlay.classList.add('hidden');
-                pdfOverlay.classList.remove('flex');
-                recompileBar.style.width = '0%';
-                recompileStatusLabel.textContent = 'Converting...';
+                const response = await fetch('/convert', { method: 'POST', body: formData });
+                const data = await response.json();
+                if (data.status === "cached") {
+                    downloadPdfToDisk(data.task_id);
+                } else {
+                    connectWebSocket(data.task_id);
+                }
+            } catch(e) {
+                showToast(e.message, "error");
+                cleanupRecompileState();
             }
         }
 
-        recompileBtn.addEventListener('click', triggerRecompile);
-
-        // ─────────────────────── Set PDF preview ───────────────────────
-        function setPdfPreview(blob) {
-            if (pdfPreview.src && pdfPreview.src.startsWith('blob:')) {
-                URL.revokeObjectURL(pdfPreview.src);
-            }
-            pdfPreview.src = URL.createObjectURL(blob) + '#view=FitH';
+        function connectWebSocket(taskId) {
+            if (ws) ws.close();
+            const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+            ws = new WebSocket(`${protocol}//${window.location.host}/ws/logs/${taskId}`);
+            ws.onmessage = (event) => {
+                const msg = JSON.parse(event.data);
+                if (msg.log) appendLog(msg.log);
+                if (msg.status === 'success') { ws.close(); downloadPdfToDisk(taskId); }
+                else if (msg.status === 'error') { ws.close(); showToast("Failed", "error"); cleanupRecompileState(); }
+            };
         }
 
-        // ─────────────────────── New Conversion ───────────────────────
-        newConversionBtn.addEventListener('click', () => {
-            if (pdfPreview.src && pdfPreview.src.startsWith('blob:')) {
-                URL.revokeObjectURL(pdfPreview.src);
-                pdfPreview.src = '';
-            }
-            sourceEditor.value = '';
-            gutterLines.innerHTML = '';
-            editorError.classList.add('hidden');
-            statusIndicator.classList.add('hidden');
-            pdfStatus.classList.add('hidden');
+        async function downloadPdfToDisk(taskId) {
+            const response = await fetch(`/download/${taskId}`);
+            const blob = await response.blob();
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url; a.download = `output_${taskId}.pdf`; a.click();
+            cleanupRecompileState();
+        }
+
+        function cleanupRecompileState() {
+            recompiling = false;
+            recompileBtn.disabled = false;
+            recompileBtnText.textContent = 'Compile & Download PDF';
+            recompileIcon.classList.remove('spin');
+            if (editor) editor.setValue('');
+            if (ws) ws.close();
             isDirty = false;
             recompileBtn.classList.remove('btn-dirty');
             currentFileName = '';
-            currentFileExt  = '';
+            currentFileExt = '';
+            logPanel.classList.add('translate-y-full');
             splitView.classList.add('hidden');
             uploadView.classList.remove('hidden');
-        });
+        }
+        
+        recompileBtn.addEventListener('click', triggerRecompile);
+        newConversionBtn.addEventListener('click', cleanupRecompileState);
+        closeLogBtn.addEventListener('click', () => logPanel.classList.add('translate-y-full'));
+        
+        function appendLog(text) {
+            logOutput.textContent += text;
+            logOutput.scrollTop = logOutput.scrollHeight;
+        }
     </script>
 </body>
 </html>

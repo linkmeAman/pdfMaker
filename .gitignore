@@ -32,3 +32,11 @@ tectonic.zip
 # Windows
 Thumbs.db
 desktop.ini
+
+# Testing & Coverage
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Local Output
+*.pdf

@@ -1,4 +1,14 @@
 fastapi
-uvicorn
+uvicorn[standard]
 weasyprint
 python-multipart
+celery
+redis
+websockets
+slowapi
+python-magic-bin
+boto3
+pytest
+pytest-asyncio
+httpx
+ruff

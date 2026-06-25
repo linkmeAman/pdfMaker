@@ -5,52 +5,54 @@ A dynamic, full-stack document-to-PDF conversion web application. This service a
 ## Features
 
 - **Modern Web UI**: A sleek, dark-themed frontend built with Tailwind CSS, featuring a drag-and-drop file upload zone.
-- **Split-Pane Viewer**: Once a document is uploaded, the UI splits into a source code viewer (left pane) and a live PDF preview (right pane).
+- **Full-Screen Editor**: Once a document is uploaded, the code is loaded into a beautiful, full-width coding environment powered by the Monaco Editor (VS Code engine).
+- **On-Demand Compilation**: Edit your code and click 'Compile & Download PDF' to execute the background compilation via WebSockets and directly download the resulting `.pdf` file.
 - **Archive Support**: Upload a `.zip` file, and the backend will automatically extract and process it, while the frontend dynamically extracts and displays the main entry point's source code using JSZip.
 - **Multi-Engine Backend**: 
   - **Tectonic**: Compiles LaTeX (`.tex`) files and fetches packages dynamically.
   - **Pandoc**: Converts plain text (`.txt`) to PDF via Tectonic.
   - **WeasyPrint**: Renders HTML (`.html`) files to PDF with full CSS and image support.
-- **Secure Processing**: Every conversion runs inside an isolated temporary directory which is securely cleaned up immediately after the conversion completes.
+- **Smart Caching**: Uploaded files are SHA-256 hashed. If an identical file is uploaded, the cached PDF is served instantly from Redis.
+- **Asynchronous Processing**: Background task orchestration via Celery ensures the web server never blocks, even under heavy loads.
+- **Real-Time WebSockets**: Live standard output logs from the background compilers stream directly into the browser's terminal UI.
+- **Zip Bomb Protection**: Prevents malicious `.zip` archives by enforcing a strict 50MB extraction limit and a maximum of 100 files.
+- **Rate Limiting**: Protects against abuse by limiting users to 5 conversion requests per minute using SlowAPI.
+- **Strict Validation**: Inspects actual file magic bytes via `python-magic` rather than relying on user-provided extensions.
 
 ## Tech Stack
 
 - **Backend**: Python 3.11, FastAPI, Uvicorn
-- **Frontend**: HTML5, Vanilla JavaScript, Tailwind CSS (via CDN), JSZip
+- **Workers**: Celery, Redis (Broker & Cache backend)
+- **Security**: SlowAPI (rate limiting), Python-Magic (MIME validation)
+- **Cloud**: AWS S3 (via `boto3` for storing PDFs & generating pre-signed URLs)
+- **Frontend**: HTML5, Vanilla JavaScript, Tailwind CSS (via CDN), JSZip, Monaco Editor
 - **Engines**: Tectonic, Pandoc, WeasyPrint
-- **Deployment**: Docker
+- **DevOps**: Docker, Docker Compose, GitHub Actions, Pytest
 
 ## Prerequisites
 
-- [Docker](https://docs.docker.com/get-docker/) installed on your machine.
+- [Docker](https://docs.docker.com/get-docker/) and Docker Compose installed on your machine.
+- AWS Credentials (optional, for S3 uploads).
 
 ## Getting Started
 
-### 1. Build the Docker Image
+### 1. Run the Application via Docker Compose
 
-Navigate to the root directory of the project and build the Docker container:
+We now use Docker Compose to orchestrate the FastAPI web server, Celery worker, and Redis message broker.
 
-```bash
-docker build -t pdfmaker-app .
-```
-
-### 2. Run the Container
-
-Run the container, exposing the API on port 8000:
+Navigate to the root directory and run:
 
 ```bash
-docker run -d -p 8000:8000 --name pdfmaker pdfmaker-app
+docker-compose up --build
 ```
 
-### 3. Access the Application
+### 2. Access the Application
 
 Open your web browser and navigate to:
 
 ```text
 http://localhost:8000
 ```
-
-You will see the drag-and-drop UI. You can test it by dragging a `.html` or `.tex` file into the upload zone.
 
 ## Local Development (Without Docker)
 
@@ -59,9 +61,25 @@ If you want to run the app natively on your machine:
 ### Prerequisites
 
 - Python 3.10+
+- Redis Server running on `localhost:6379`
 - [Tectonic](https://tectonic-typesetting.github.io/en-US/) installed and available in your system `PATH`
 - [Pandoc](https://pandoc.org/installing.html) installed and available in your system `PATH`
 - For HTML→PDF: GTK3 runtime libraries are required by WeasyPrint ([Installation Guide](https://doc.courtbouillon.org/weasyprint/stable/first_steps.html#installation))
+
+### Environment Variables
+
+Create a `.env` file in the root directory (or export them in your terminal) to configure optional services:
+
+```env
+# Optional AWS S3 Integration
+AWS_ACCESS_KEY_ID=your_access_key
+AWS_SECRET_ACCESS_KEY=your_secret_key
+AWS_REGION=us-east-1
+S3_BUCKET_NAME=your-bucket-name
+
+# Override Redis URL if needed (Defaults to redis://localhost:6379/0)
+REDIS_URL=redis://localhost:6379/0
+```
 
 ### Setup
 
@@ -74,20 +92,24 @@ venv\Scripts\activate        # Windows
 # Install Python dependencies
 pip install -r requirements.txt
 
-# Run the development server
+# Run Redis (if not using a managed instance)
+# e.g., redis-server
+
+# Run the Celery Worker (in a separate terminal)
+# Note: On Windows, Celery requires the --pool=solo flag to avoid PermissionError
+celery -A app.worker.celery_app worker --loglevel=info --pool=solo
+
+# Run the FastAPI development server
 uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 ```
 
-> **Note:** On Windows, `.tex` and `.txt` conversions work out of the box if Tectonic and Pandoc are installed. HTML→PDF requires additional GTK3 system libraries. The Docker workflow handles all of this automatically.
-
 ## API Documentation
-
-If you want to integrate the backend into another service, the core endpoint is available here:
 
 - **POST** `/convert`
   - Accepts `multipart/form-data` with a single `file` field.
-  - Supported extensions: `.tex`, `.html`, `.txt`, `.zip`.
-  - Returns: `application/pdf` Blob.
+  - Now returns a `task_id` for asynchronous processing.
+- **WebSocket** `/ws/logs/{task_id}`
+  - Stream real-time standard output logs from the compilation engines.
 
 FastAPI automatically generates interactive API documentation. While the app is running, visit:
 - Swagger UI: `http://localhost:8000/docs`
@@ -97,18 +119,34 @@ FastAPI automatically generates interactive API documentation. While the app is 
 
 ```text
 pdfMaker/
+├── .github/workflows/        # CI/CD pipelines
+│   └── main.yml              # GitHub Actions (Linting, Tests, Docker)
 ├── app/                      # Main application package
-│   ├── __init__.py           # Package initializer
-│   ├── main.py               # FastAPI app initialization and routing configuration
+│   ├── __init__.py
+│   ├── main.py               # FastAPI app, slowapi config, CORS
 │   ├── api/                  # API endpoints
 │   │   ├── __init__.py
-│   │   └── routes.py         # POST /convert endpoint logic
-│   └── services/             # Core business logic
+│   │   ├── routes.py         # POST /convert
+│   │   └── websockets.py     # WS /ws/logs/{task_id}
+│   ├── core/                 # Core configs
+│   │   ├── __init__.py
+│   │   ├── config.py         # Redis/AWS settings
+│   │   └── security.py       # Rate limiting rules, validation logic
+│   ├── services/             # Core business logic
+│   │   ├── __init__.py
+│   │   ├── aws_s3.py         # Boto3 S3 upload logic
+│   │   └── converter.py      # Compilation functions
+│   └── worker/               # Celery worker
 │       ├── __init__.py
-│       └── converter.py      # Tectonic, Pandoc, WeasyPrint conversion functions
-├── static/                   # Static assets for the frontend
-│   └── index.html            # The full-stack frontend UI (Tailwind CSS, JSZip)
-├── Dockerfile                # Container image definition (all system deps included)
+│       ├── celery_app.py     # Celery initialization
+│       └── tasks.py          # Background compilation tasks
+├── static/                   # Static frontend assets
+│   └── index.html            # UI (Monaco Editor, WebSockets)
+├── tests/                    # Pytest suite
+│   ├── __init__.py
+│   └── test_api.py           # Endpoint tests
+├── docker-compose.yml        # Orchestration (Web + Worker + Redis)
+├── Dockerfile                # Container image definition
 ├── requirements.txt          # Python package dependencies
 ├── .gitignore                # Git ignore rules
 └── README.md                 # Project documentation
