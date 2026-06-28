@@ -1,11 +1,16 @@
+'use client';
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { useParams, useRouter } from 'next/navigation';
 import Split from 'react-split';
 import JSZip from 'jszip';
-import { UploadZone } from './components/UploadZone';
-import { Editor } from './components/Editor';
-import { PdfPreview } from './components/PdfPreview';
-import { LogPanel } from './components/LogPanel';
-import { FileExplorer, type FileNode } from './components/FileExplorer';
+import { Editor } from '../../../components/Editor';
+import dynamic from 'next/dynamic';
+
+const PdfPreview = dynamic(() => import('../../../components/PdfPreview').then(mod => mod.PdfPreview), {
+    ssr: false,
+});
+import { LogPanel } from '../../../components/LogPanel';
+import { FileExplorer, type FileNode } from '../../../components/FileExplorer';
 import {
     Play,
     FilePlus,
@@ -14,9 +19,11 @@ import {
     Loader2,
     PanelLeft,
     Terminal,
+    Home,
 } from 'lucide-react';
 
 type CompileStatus = 'idle' | 'compiling' | 'success' | 'error';
+type CompileError = { line: number; message: string };
 
 // Derive Monaco language from file extension
 function langFromName(name: string): string {
@@ -65,8 +72,13 @@ function buildTree(paths: string[]): FileNode[] {
 }
 
 export default function App() {
-    // File state
-    const [file, setFile] = useState<File | null>(null);
+    const params = useParams();
+    const router = useRouter();
+    const projectId = params.id as string;
+
+    const [isLoaded, setIsLoaded] = useState(false);
+    
+    // Project state
     const [projectFiles, setProjectFiles] = useState<Record<string, string>>({}); // path -> content
     const [fileTree, setFileTree] = useState<FileNode[]>([]);
     const [activeFile, setActiveFile] = useState<string | null>(null);
@@ -77,6 +89,7 @@ export default function App() {
     const [compileStatus, setCompileStatus] = useState<CompileStatus>('idle');
     const [logs, setLogs] = useState('');
     const [isLogOpen, setIsLogOpen] = useState(false);
+    const [compileErrors, setCompileErrors] = useState<CompileError[]>([]);
     const [taskId, setTaskId] = useState<string | null>(null);
     const [pdfUrl, setPdfUrl] = useState<string | null>(null);
     const [syncLine, setSyncLine] = useState<number | null>(null);
@@ -86,55 +99,46 @@ export default function App() {
     const [isEditingTitle, setIsEditingTitle] = useState(false);
     const [explorerOpen, setExplorerOpen] = useState(true);
     const titleInputRef = useRef<HTMLInputElement>(null);
+    const [isNewFileModalOpen, setIsNewFileModalOpen] = useState(false);
+    const [newFileName, setNewFileName] = useState('');
 
     const isCompiling = compileStatus === 'compiling';
 
-    // ── Load file ──────────────────────────────────────────────────────────────
+    // ── Initialization ────────────────────────────────────────────────────────
     useEffect(() => {
-        if (!file) return;
-        const baseName = file.name.replace(/\.[^.]+$/, '');
-        setDocTitle(baseName);
-
-        if (file.name.endsWith('.zip')) {
-            JSZip.loadAsync(file).then((zip) => {
-                const textExts = ['tex', 'sty', 'cls', 'bib', 'bst', 'html', 'htm', 'css', 'txt', 'md', 'json', 'yaml', 'yml'];
-                const entries: Record<string, string> = {};
-                const promises: Promise<void>[] = [];
-                zip.forEach((relPath, entry) => {
-                    if (!entry.dir) {
-                        const ext = relPath.split('.').pop()?.toLowerCase() ?? '';
-                        if (textExts.includes(ext)) {
-                            promises.push(
-                                entry.async('string').then((content) => {
-                                    entries[relPath] = content;
-                                })
-                            );
-                        }
-                    }
-                });
-                Promise.all(promises).then(() => {
-                    setProjectFiles(entries);
-                    const paths = Object.keys(entries).sort();
-                    setFileTree(buildTree(paths));
-                    // Pick main entry point
-                    const main = paths.find((p) => p.endsWith('main.tex') || p.endsWith('.tex')) ?? paths[0];
-                    if (main) {
-                        setActiveFile(main);
-                        setCode(entries[main]);
-                    }
-                });
-            });
-        } else {
-            file.text().then((text) => {
-                const path = file.name;
-                setProjectFiles({ [path]: text });
-                setFileTree(buildTree([path]));
-                setActiveFile(path);
-                setCode(text);
-            });
+        try {
+            const saved = JSON.parse(localStorage.getItem('pdfmaker_recent_projects') || '[]');
+            const project = saved.find((p: any) => p.id === projectId);
+            if (project) {
+                setDocTitle(project.title);
+                setProjectFiles(project.files);
+                setFileTree(buildTree(Object.keys(project.files)));
+                setActiveFile(project.activeFile);
+                setCode(project.files[project.activeFile] ?? '');
+                setIsLoaded(true);
+            } else {
+                router.push('/');
+            }
+        } catch(e) {
+            router.push('/');
         }
-        setIsDirty(true);
-    }, [file]);
+    }, [projectId, router]);
+
+    // ── Auto-save ────────────────────────────────────────────────────────
+    useEffect(() => {
+        if (isLoaded && Object.keys(projectFiles).length > 0) {
+            try {
+                const updated = { id: projectId, title: docTitle, timestamp: Date.now(), files: projectFiles, activeFile };
+                const saved = JSON.parse(localStorage.getItem('pdfmaker_recent_projects') || '[]');
+                const idx = saved.findIndex((p: any) => p.id === projectId);
+                if (idx >= 0) saved[idx] = updated;
+                else saved.unshift(updated);
+                localStorage.setItem('pdfmaker_recent_projects', JSON.stringify(saved.slice(0, 5)));
+            } catch(e) {}
+        }
+    }, [projectFiles, docTitle, activeFile, isLoaded, projectId]);
+
+
 
     // ── Switch active file ────────────────────────────────────────────────────
     const handleFileSelect = useCallback((path: string) => {
@@ -145,12 +149,78 @@ export default function App() {
         setCode(projectFiles[path] ?? '');
     }, [activeFile, code, projectFiles]);
 
+    const handleRenameFile = (oldPath: string, newPath: string) => {
+        setProjectFiles(prev => {
+            const next = { ...prev };
+            next[newPath] = next[oldPath];
+            delete next[oldPath];
+            setFileTree(buildTree(Object.keys(next)));
+            return next;
+        });
+        if (activeFile === oldPath) setActiveFile(newPath);
+    };
+
+    const handleDeleteFile = (path: string) => {
+        setProjectFiles(prev => {
+            const next = { ...prev };
+            delete next[path];
+            setFileTree(buildTree(Object.keys(next)));
+            return next;
+        });
+        if (activeFile === path) setActiveFile('main.tex');
+    };
+
+    const handleFileDrop = (droppedFile: File) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            const content = e.target?.result as string;
+            setProjectFiles(prev => {
+                const next = { ...prev, [droppedFile.name]: content };
+                setFileTree(buildTree(Object.keys(next)));
+                return next;
+            });
+        };
+        if (droppedFile.name.match(/\.(png|jpe?g|pdf)$/i)) {
+            reader.readAsDataURL(droppedFile);
+        } else {
+            reader.readAsText(droppedFile);
+        }
+    };
+
+    const handleCreateNewFile = () => {
+        if (!newFileName.trim()) return;
+        let finalName = newFileName.trim();
+        if (!finalName.includes('.')) finalName += '.tex';
+
+        let counter = 1;
+        let attemptName = finalName;
+        while (projectFiles[attemptName] !== undefined) {
+            const parts = finalName.split('.');
+            const ext = parts.pop();
+            attemptName = `${parts.join('.')}-${counter}.${ext}`;
+            counter++;
+        }
+        
+        const nextFiles = { ...projectFiles };
+        if (activeFile) {
+            nextFiles[activeFile] = code;
+        }
+        
+        nextFiles[attemptName] = '';
+        
+        setProjectFiles(nextFiles);
+        setFileTree(buildTree(Object.keys(nextFiles)));
+        setActiveFile(attemptName);
+        setCode('');
+        setIsNewFileModalOpen(false);
+    };
+
     // ── Compile ───────────────────────────────────────────────────────────────
     const handleCompile = useCallback(async () => {
         if (isCompiling) return;
         setCompileStatus('compiling');
         setLogs('');
-        setIsLogOpen(true);
+        setCompileErrors([]);
 
         // Save current editor content
         const current = activeFile ? { ...projectFiles, [activeFile]: code } : projectFiles;
@@ -159,13 +229,21 @@ export default function App() {
         let fileName: string;
         const paths = Object.keys(current);
 
-        if (paths.length === 1) {
+        if (paths.length === 1 && !paths[0].match(/\.(png|jpe?g|pdf)$/i)) {
             blob = new Blob([current[paths[0]]]);
             fileName = paths[0];
         } else {
             // Re-zip for multi-file projects
             const zip = new JSZip();
-            paths.forEach((p) => zip.file(p, current[p]));
+            paths.forEach((p) => {
+                const content = current[p];
+                if (content.startsWith('data:')) {
+                    const b64 = content.substring(content.indexOf(',') + 1);
+                    zip.file(p, b64, { base64: true });
+                } else {
+                    zip.file(p, content);
+                }
+            });
             blob = await zip.generateAsync({ type: 'blob' });
             fileName = `${docTitle}.zip`;
         }
@@ -197,6 +275,9 @@ export default function App() {
             const msg = JSON.parse(event.data);
             if (msg.log) {
                 setLogs((prev) => prev + msg.log);
+                if (msg.error_line) {
+                    setCompileErrors((prev) => [...prev, { line: msg.error_line, message: msg.log }]);
+                }
                 // Fallback: if we see the completion message in the log stream, trigger success
                 if (msg.log.includes('Command completed successfully.')) {
                     ws.close();
@@ -268,12 +349,52 @@ export default function App() {
         return null;
     };
 
-    if (!file) return <UploadZone onFileSelected={setFile} />;
+    if (!isLoaded) {
+        return (
+            <div className="min-h-screen bg-gray-950 flex flex-col items-center justify-center">
+                <Loader2 className="w-8 h-8 text-blue-500 animate-spin mb-4" />
+                <p className="text-gray-400">Loading workspace...</p>
+            </div>
+        );
+    }
 
-    const language = langFromName(activeFile ?? file.name);
+    const language = langFromName(activeFile || 'main.tex');
 
     return (
         <div className="h-screen flex flex-col overflow-hidden bg-gray-950 text-gray-100">
+            {isNewFileModalOpen && (
+                <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm">
+                    <div className="bg-gray-900 border border-gray-700 p-5 rounded-xl shadow-xl w-80">
+                        <h3 className="text-lg font-bold text-gray-200 mb-4">Create New File</h3>
+                        <input
+                            type="text"
+                            autoFocus
+                            value={newFileName}
+                            onChange={(e) => setNewFileName(e.target.value)}
+                            onKeyDown={(e) => {
+                                if (e.key === 'Enter') handleCreateNewFile();
+                                if (e.key === 'Escape') setIsNewFileModalOpen(false);
+                            }}
+                            placeholder="untitled.tex"
+                            className="w-full bg-gray-800 border border-gray-600 rounded px-3 py-2 text-sm text-gray-200 focus:outline-none focus:border-blue-500 mb-4"
+                        />
+                        <div className="flex justify-end gap-2 text-sm">
+                            <button
+                                onClick={() => setIsNewFileModalOpen(false)}
+                                className="px-3 py-1.5 rounded text-gray-400 hover:text-gray-200 hover:bg-gray-800 transition-colors"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                onClick={handleCreateNewFile}
+                                className="px-3 py-1.5 rounded bg-blue-600 hover:bg-blue-500 text-white transition-colors"
+                            >
+                                Create
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
             {/* ── Top Navigation Bar ─────────────────────────────────── */}
             <header className="h-12 bg-gray-900/90 backdrop-blur-xl border-b border-white/5 flex items-center px-4 gap-3 shrink-0 z-30 shadow-md">
                 {/* Logo */}
@@ -353,18 +474,24 @@ export default function App() {
                     {/* New file */}
                     <button
                         onClick={() => {
-                            setFile(null);
-                            setCode('');
-                            setPdfUrl(null);
-                            setProjectFiles({});
-                            setFileTree([]);
-                            setActiveFile(null);
-                            setCompileStatus('idle');
+                            setNewFileName('untitled.tex');
+                            setIsNewFileModalOpen(true);
                         }}
-                        title="New Document"
+                        title="New File"
                         className="p-1.5 rounded-md text-gray-500 hover:text-gray-300 hover:bg-white/5 transition-colors border border-transparent"
                     >
                         <FilePlus className="w-4 h-4" />
+                    </button>
+
+                    {/* Close Project / Home */}
+                    <button
+                        onClick={() => {
+                            router.push('/');
+                        }}
+                        title="Close Project"
+                        className="p-1.5 rounded-md text-gray-500 hover:text-red-400 hover:bg-white/5 transition-colors border border-transparent ml-2"
+                    >
+                        <Home className="w-4 h-4" />
                     </button>
                 </div>
             </header>
@@ -398,6 +525,9 @@ export default function App() {
                             onFileSelect={handleFileSelect}
                             isOpen={explorerOpen}
                             onToggle={() => setExplorerOpen(false)}
+                            onRename={handleRenameFile}
+                            onDelete={handleDeleteFile}
+                            onFileDrop={handleFileDrop}
                         />
                     )}
                 </div>
@@ -411,18 +541,33 @@ export default function App() {
                     gutterAlign="center"
                 >
                     {/* Editor pane */}
-                    <div className="h-full relative" style={{ minWidth: 0 }}>
-                        <Editor
-                            code={code}
-                            language={language}
-                            onChange={(val) => {
-                                setCode(val);
-                                setIsDirty(true);
-                                if (compileStatus !== 'idle') setCompileStatus('idle');
-                            }}
-                            syncLine={syncLine}
-                        />
-                    </div>
+                    <Split
+                        className="h-full relative flex flex-col"
+                        direction="vertical"
+                        sizes={isLogOpen ? [70, 30] : [100, 0]}
+                        minSize={isLogOpen ? [100, 100] : [100, 0]}
+                        gutterSize={isLogOpen ? 5 : 0}
+                        style={{ minWidth: 0 }}
+                    >
+                        <div className="h-full relative" style={{ minWidth: 0, overflow: 'hidden' }}>
+                            <Editor
+                                code={code}
+                                language={language}
+                                onChange={(val) => {
+                                    setCode(val);
+                                    setIsDirty(true);
+                                    if (compileStatus !== 'idle') setCompileStatus('idle');
+                                }}
+                                syncLine={syncLine}
+                                errors={compileErrors}
+                            />
+                        </div>
+                        {isLogOpen && (
+                            <div className="h-full relative" style={{ minWidth: 0, overflow: 'hidden' }}>
+                                <LogPanel logs={logs} onClose={() => setIsLogOpen(false)} />
+                            </div>
+                        )}
+                    </Split>
 
                     {/* PDF pane */}
                     <div className="h-full" style={{ minWidth: 0 }}>
@@ -437,9 +582,6 @@ export default function App() {
                     </div>
                 </Split>
             </div>
-
-            {/* ── Log Panel ─────────────────────────────────────────── */}
-            <LogPanel logs={logs} isOpen={isLogOpen} onClose={() => setIsLogOpen(false)} />
         </div>
     );
 }

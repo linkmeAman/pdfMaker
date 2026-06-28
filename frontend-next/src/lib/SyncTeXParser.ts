@@ -98,7 +98,8 @@ export class SyncTexParser {
             const res = await fetch(`/synctex/${taskId}`);
             if (!res.ok) return null;
             const buffer = await res.arrayBuffer();
-            const text = pako.inflate(new Uint8Array(buffer), { to: 'string' });
+            const decompressed = pako.inflate(new Uint8Array(buffer));
+            const text = new TextDecoder('utf-8').decode(decompressed);
             return new SyncTexParser(text);
         } catch (e) {
             console.error('Failed to parse SyncTeX', e);

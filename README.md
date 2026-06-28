@@ -12,7 +12,8 @@ A professional, full-stack document-to-PDF conversion web application with an ID
 - **LaTeX Auto-Complete**: Typing a `\begin{tag}` automatically inserts the corresponding `\end{tag}` to save time.
 - **Minimap Navigation**: An always-visible zoomed-out code overview on the right edge of the editor for fast navigation of long documents.
 - **VS Code-style Status Bar**: Displays current **Line & Column**, **Language Mode** (e.g. `LaTeX`, `HTML`), and **Encoding** (`UTF-8`) at the bottom of the editor pane.
-- **File Explorer Sidebar**: A collapsible, resizable file tree panel. Features **Context Menus** (right-click to rename/delete) and **Asset Drop** (drag and drop images directly into the sidebar to upload them).
+- **File Explorer Sidebar**: A collapsible, resizable file tree panel. Features **Context Menus** (right-click to rename/delete using custom native React modals) and **Asset Drop** (drag and drop images directly into the sidebar to upload them).
+- **Dedicated Project URLs**: Every project generated or loaded is assigned a unique ID in the URL (`/editor/[id]`), allowing you to refresh the page without losing your session.
 
 ### ⚡ Compile & Preview
 - **On-Demand Compilation**: Click **Compile** (or press `Ctrl+S`) to trigger the backend compilation. The PDF preview pane refreshes automatically when done.
@@ -181,8 +182,10 @@ pdfMaker/
 │   ├── src/
 │   │   ├── app/
 │   │   │   ├── layout.tsx        # Global layout and metadata
-│   │   │   ├── page.tsx          # Main IDE application component
-│   │   │   └── globals.css       # Tailwind v4 + custom scrollbar styles
+│   │   │   ├── page.tsx          # Dashboard host component
+│   │   │   ├── globals.css       # Tailwind v4 + custom scrollbar styles
+│   │   │   └── editor/[id]/
+│   │   │       └── page.tsx      # Dynamic Editor workspace component
 │   │   ├── components/
 │   │   │   ├── Dashboard.tsx     # Landing page with templates and recent projects
 │   │   │   ├── Editor.tsx        # Monaco Editor + status bar + error markers
