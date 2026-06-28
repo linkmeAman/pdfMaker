@@ -1,5 +1,5 @@
 import os
-import magic
+import mimetypes
 import zipfile
 from fastapi import HTTPException
 from pathlib import Path
@@ -21,13 +21,19 @@ ALLOWED_MIME_TYPES = {
 }
 
 def validate_mime_type(file_path: Path):
-    """Strictly validate MIME type using python-magic."""
-    mime = magic.Magic(mime=True)
-    file_mime = mime.from_file(str(file_path))
+    """Validate MIME type using built-in mimetypes to avoid Windows libmagic DLL issues."""
+    file_mime, _ = mimetypes.guess_type(str(file_path))
+    
+    # mimetypes might return None for unknown extensions
+    if file_mime is None:
+        # Fallback for tex files
+        if file_path.suffix.lower() == ".tex":
+            file_mime = "application/x-tex"
+        else:
+            file_mime = "application/octet-stream"
     
     if file_mime not in ALLOWED_MIME_TYPES:
-        # Fallback check for tex since magic sometimes detects it as text/plain, text/x-tex, or application/postscript
-        if file_path.suffix == ".tex" and file_mime in ["text/plain", "text/x-tex", "application/postscript"]:
+        if file_path.suffix.lower() == ".tex":
             pass
         else:
             raise HTTPException(status_code=400, detail=f"Invalid file type detected: {file_mime}")

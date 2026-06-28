@@ -46,7 +46,7 @@ def compile_document(self, task_id: str, original_filename: str, file_path: str)
         elif extension == ".txt":
             convert_txt(entry_point, work_dir, output_pdf_path, task_id)
         elif extension == ".tex":
-            convert_tex(entry_point, work_dir, output_pdf_path, task_id)
+            convert_tex(entry_point, work_dir, output_pdf_path, task_id, synctex=True)
         else:
             raise ValueError(f"Unsupported file extension: {extension}")
 
@@ -65,6 +65,12 @@ def compile_document(self, task_id: str, original_filename: str, file_path: str)
         if s3_url:
             result["s3_url"] = s3_url
             
+        # Notify the WebSocket that compilation was successful
+        from app.services.converter import redis_client
+        import json
+        redis_client.setex(f"status_{task_id}", 3600, "success")
+        redis_client.publish(f"logs_{task_id}", json.dumps({"status": "success"}))
+            
         return result
         
     except Exception as e:
@@ -72,5 +78,7 @@ def compile_document(self, task_id: str, original_filename: str, file_path: str)
         error_msg = f"Task failed: {str(e)}\n{traceback.format_exc()}"
         from app.services.converter import redis_client
         import json
+        redis_client.setex(f"status_{task_id}", 3600, "error")
         redis_client.publish(f"logs_{task_id}", json.dumps({"log": error_msg}))
+        redis_client.publish(f"logs_{task_id}", json.dumps({"status": "error"}))
         return {"task_id": task_id, "status": "error", "error": str(e)}

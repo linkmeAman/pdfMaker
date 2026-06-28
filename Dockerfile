@@ -1,7 +1,13 @@
-# Use python slim base image
-FROM python:3.11-slim-bookworm
+# Stage 1: Build the React Frontend
+FROM node:20-slim AS frontend-builder
+WORKDIR /frontend
+COPY frontend/package*.json ./
+RUN npm ci
+COPY frontend/ ./
+RUN npm run build
 
-# Set working directory
+# Stage 2: Build the Python Backend
+FROM python:3.11-slim-bookworm
 WORKDIR /app
 
 # Install system dependencies for WeasyPrint, Pandoc, and Tectonic
@@ -27,7 +33,9 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 # Copy application files
 COPY app/ ./app/
-COPY static/ ./static/
+
+# Copy built frontend assets from Stage 1
+COPY --from=frontend-builder /frontend/dist ./frontend/dist
 
 # Expose port 8000
 EXPOSE 8000

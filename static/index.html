@@ -5,16 +5,44 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Dynamic Document-to-PDF Converter</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📄</text></svg>">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Inter', 'sans-serif'] },
+                    colors: {
+                        gray: { 750: '#2d3748', 850: '#1a202c', 950: '#0d1117' }
+                    }
+                }
+            }
+        }
+    </script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/split.js/1.6.5/split.min.js"></script>
     <!-- Monaco Editor AMD loader -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.44.0/min/vs/loader.min.js"></script>
     <style>
         ::-webkit-scrollbar { width: 8px; height: 8px; }
-        ::-webkit-scrollbar-track { background: #1f2937; }
-        ::-webkit-scrollbar-thumb { background: #4b5563; border-radius: 4px; }
-        ::-webkit-scrollbar-thumb:hover { background: #6b7280; }
-
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #374151; border-radius: 4px; border: 2px solid #0d1117; }
+        ::-webkit-scrollbar-thumb:hover { background: #4b5563; }
+        
+        .gutter {
+            background-color: #1f2937;
+            background-repeat: no-repeat;
+            background-position: 50%;
+            transition: background-color 0.2s;
+        }
+        .gutter:hover { background-color: #3b82f6; }
+        .gutter.gutter-horizontal {
+            background-image: url('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAUAAAAeCAYAAADkftS9AAAAIklEQVQoU2M4c+bMfxAGAgYYmwGrIIiDjrELjpo5aiZeMwF+yNnOs5KSvgAAAABJRU5ErkJggg==');
+            cursor: col-resize;
+        }
         @keyframes pulse-ring {
             0%   { box-shadow: 0 0 0 0 rgba(139, 92, 246, 0.6); }
             70%  { box-shadow: 0 0 0 6px rgba(139, 92, 246, 0); }
@@ -39,39 +67,50 @@
         .toast-exit { animation: fadeOut 0.3s ease-out forwards; }
     </style>
 </head>
-<body class="bg-gray-900 text-gray-100 h-screen overflow-hidden font-sans">
+<body class="bg-gray-950 text-gray-100 h-screen overflow-hidden font-sans antialiased selection:bg-blue-500/30">
 
     <!-- Toast Container -->
     <div id="toastContainer" class="fixed top-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
 
     <!-- UPLOAD VIEW -->
-    <div id="uploadView" class="flex flex-col items-center justify-center h-full transition-opacity duration-500">
-        <h1 class="text-4xl font-bold mb-4 text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-purple-500">
-            Document to PDF Converter
+    <div id="uploadView" class="flex flex-col items-center justify-center h-full transition-opacity duration-500 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-gray-900 via-gray-950 to-black relative">
+        <div class="absolute inset-0 bg-[url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI4IiBoZWlnaHQ9IjgiPgo8cmVjdCB3aWR0aD0iOCIgaGVpZ2h0PSI4IiBmaWxsPSIjZmZmIiBmaWxsLW9wYWNpdHk9IjAuMDIiLz4KPC9zdmc+')] opacity-20 pointer-events-none"></div>
+        <h1 class="text-5xl font-extrabold mb-4 text-transparent bg-clip-text bg-gradient-to-r from-blue-400 via-indigo-400 to-purple-500 tracking-tight z-10 drop-shadow-lg">
+            LaTeX Studio Pro
         </h1>
-        <p class="text-gray-400 mb-8">Upload .tex, .html, .txt or .zip containing external assets.</p>
+        <p class="text-gray-400 mb-12 text-lg font-medium z-10">Professional typesetting, reimagined for the web.</p>
 
-        <div id="dropZone" class="w-full max-w-2xl p-12 border-2 border-dashed border-gray-600 rounded-xl bg-gray-800/50 hover:bg-gray-800 transition-colors cursor-pointer flex flex-col items-center justify-center group relative overflow-hidden">
-            <!-- Loading Overlay -->
-            <div id="loadingOverlay" class="absolute inset-0 bg-gray-900/90 backdrop-blur-md hidden flex-col items-center justify-center z-10 px-8">
-                <div class="w-full max-w-md">
-                    <div class="flex justify-between items-end mb-2">
-                        <p id="loadingStatusText" class="text-blue-400 font-medium tracking-wide">Uploading...</p>
-                        <p id="loadingPercentageText" class="text-blue-300 font-bold text-lg">0%</p>
-                    </div>
-                    <div class="w-full bg-gray-700 rounded-full h-3 mb-4 overflow-hidden shadow-inner">
-                        <div id="loadingProgressBar" class="bg-gradient-to-r from-blue-600 to-purple-500 h-3 rounded-full transition-all duration-300 ease-out" style="width: 0%"></div>
-                    </div>
-                    <p id="loadingDetailText" class="text-gray-400 text-sm text-center">Preparing file transfer...</p>
+        <div class="flex h-full">
+            <!-- Sidebar File Tree -->
+            <div id="fileTree" class="w-64 bg-gray-800/80 border-r border-gray-700 hidden flex flex-col overflow-auto">
+                <div class="flex items-center justify-between px-4 py-2 bg-gray-900 border-b border-gray-600">
+                    <h2 class="text-sm font-medium text-gray-200">File Explorer</h2>
+                    <button id="closeTreeBtn" class="text-gray-400 hover:text-gray-200">✕</button>
                 </div>
+                <ul id="fileTreeList" class="flex-1 overflow-y-auto p-2"></ul>
             </div>
-
-            <svg class="w-16 h-16 text-gray-500 group-hover:text-blue-400 transition-colors mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path>
-            </svg>
-            <p class="text-lg font-medium text-gray-300">Drag &amp; Drop your file here</p>
-            <p class="text-sm text-gray-500 mt-2">or click to browse</p>
-            <input type="file" id="fileInput" class="hidden" accept=".tex,.txt,.html,.zip">
+            <div id="dropZone" class="flex-1 w-full max-w-2xl p-12 border-2 border-dashed border-gray-600 rounded-xl bg-gray-800/50 hover:bg-gray-800 transition-colors cursor-pointer flex flex-col items-center justify-center group relative overflow-hidden">
+                <!-- Loading Overlay -->
+                <div id="loadingOverlay" class="absolute inset-0 bg-gray-900/90 backdrop-blur-md hidden flex-col items-center justify-center z-10 px-8">
+                    <div class="w-full max-w-md">
+                        <div class="flex justify-between items-end mb-2">
+                            <p id="loadingStatusText" class="text-blue-400 font-medium tracking-wide">Uploading...</p>
+                            <p id="loadingPercentageText" class="text-blue-300 font-bold text-lg">0%</p>
+                        </div>
+                        <div class="w-full bg-gray-700 rounded-full h-3 mb-4 overflow-hidden shadow-inner">
+                            <div id="loadingProgressBar" class="bg-gradient-to-r from-blue-600 to-purple-500 h-3 rounded-full transition-all duration-300 ease-out" style="width: 0%"></div>
+                        </div>
+                        <p id="loadingDetailText" class="text-gray-400 text-sm text-center">Preparing file transfer...</p>
+                    </div>
+                </div>
+                
+                <svg class="w-16 h-16 text-gray-500 group-hover:text-blue-400 transition-colors mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path>
+                </svg>
+                <p class="text-lg font-medium text-gray-300">Drag &amp; Drop your file here</p>
+                <p class="text-sm text-gray-500 mt-2">or click to browse</p>
+                <input type="file" id="fileInput" class="hidden" accept=".tex,.txt,.html,.zip">
+            </div>
         </div>
     </div>
 
@@ -79,48 +118,55 @@
     <div id="splitView" class="hidden h-full flex flex-col relative">
 
         <!-- Top bar -->
-        <div class="h-14 bg-gray-800 border-b border-gray-700 flex items-center justify-between px-6 shrink-0 gap-4">
-            <div class="flex items-center gap-3 min-w-0">
-                <h2 class="font-semibold text-gray-200 truncate" id="fileNameDisplay">Document</h2>
-                <!-- Status indicator -->
-                <div id="statusIndicator" class="flex items-center gap-1.5 text-xs font-medium px-2 py-1 rounded-full bg-gray-700 hidden">
-                    <span id="statusDot" class="w-1.5 h-1.5 rounded-full bg-gray-400"></span>
-                    <span id="statusText">Ready</span>
+        <div class="h-14 bg-gray-900/80 backdrop-blur-xl border-b border-white/5 flex items-center justify-between px-6 shrink-0 gap-4 z-20 shadow-sm">
+            <div class="flex items-center gap-4 min-w-0">
+                <div class="flex items-center gap-2">
+                    <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center shadow-lg shadow-blue-500/20">
+                        <span class="text-white font-bold text-sm">TeX</span>
+                    </div>
+                    <h2 class="font-semibold text-gray-200 truncate tracking-wide" id="fileNameDisplay">Document</h2>
+                </div>
+                <div id="statusIndicator" class="flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full bg-gray-800/80 border border-white/10 hidden backdrop-blur-sm">
+                    <span id="statusDot" class="w-1.5 h-1.5 rounded-full bg-gray-400 shadow-[0_0_8px_rgba(156,163,175,0.6)]"></span>
+                    <span id="statusText" class="text-gray-300">Ready</span>
                 </div>
             </div>
             <div class="flex items-center gap-3 shrink-0">
-                <!-- Recompile button -->
-                <button id="recompileBtn"
-                    class="flex items-center gap-2 px-4 py-2 bg-violet-600 hover:bg-violet-500 text-white rounded-md text-sm font-medium transition-all shadow-lg shadow-violet-500/20 disabled:opacity-50 disabled:cursor-not-allowed"
-                    title="Recompile (Ctrl+S)">
+                <button id="recompileBtn" class="flex items-center gap-2 px-4 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded-md text-sm font-medium transition-all shadow-lg shadow-indigo-500/25 disabled:opacity-50 disabled:cursor-not-allowed border border-indigo-500/50 hover:border-indigo-400" title="Recompile (Ctrl+S)">
                     <svg id="recompileIcon" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
                     </svg>
-                    <span id="recompileBtnText">Recompile</span>
+                    <span id="recompileBtnText">Compile PDF</span>
                 </button>
-                <button id="newConversionBtn" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-md text-sm font-medium transition-colors shadow-lg shadow-blue-500/20">
-                    New Conversion
+                <button id="newConversionBtn" class="px-4 py-1.5 bg-gray-800 hover:bg-gray-700 text-gray-200 rounded-md text-sm font-medium transition-colors border border-gray-600 hover:border-gray-500 shadow-sm">
+                    New File
                 </button>
             </div>
         </div>
 
         <!-- Panes -->
-        <div class="flex-1 flex overflow-hidden">
-            <!-- Left Pane: Monaco Editor -->
-            <!-- Editor Pane (Full Width) -->
-            <div class="w-full bg-gray-900 flex flex-col relative">
-                <div class="px-4 py-2 bg-gray-800/80 backdrop-blur border-b border-gray-700 text-xs font-mono text-gray-400 flex justify-between items-center shrink-0 z-10">
-                    <span class="text-gray-400">Source Editor</span>
+        <div class="flex-1 flex overflow-hidden" id="editorContainer">
+            <div class="bg-gray-950 flex flex-col relative" style="min-width: 0;">
+                <div class="px-4 py-1.5 bg-gray-900/90 backdrop-blur-md border-b border-white/5 text-[11px] font-mono text-gray-400 flex justify-between items-center shrink-0 z-10">
+                    <div class="flex items-center gap-2">
+                        <svg class="w-3.5 h-3.5 text-blue-400" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" /></svg>
+                        <span class="tracking-wider uppercase">Source Editor</span>
+                    </div>
                     <div class="flex items-center gap-3">
-                        <span id="sourceLanguage" class="text-blue-400 uppercase"></span>
+                        <span id="sourceLanguage" class="text-indigo-400/80 uppercase tracking-widest font-bold"></span>
                     </div>
                 </div>
-                <!-- Monaco container -->
                 <div id="monacoContainer" class="flex-1 w-full h-full"></div>
             </div>
+            <!-- Preview Pane (Added for Split.js) -->
+            <div id="pdfContainer" class="bg-gray-900 flex items-center justify-center relative overflow-hidden" style="min-width: 0;">
+                <div class="flex flex-col items-center gap-3 text-gray-500">
+                    <svg class="w-10 h-10 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                    <p class="font-medium tracking-wide">PDF Preview Placeholder</p>
+                </div>
+            </div>
         </div>
-
-        <!-- Terminal / Logs UI (Overlay at bottom) -->
+        
         <div id="logPanel" class="absolute bottom-0 left-0 w-full h-48 bg-black/90 border-t border-gray-700 transform translate-y-full transition-transform duration-300 flex flex-col z-20">
             <div class="px-4 py-1.5 bg-gray-800/80 flex justify-between items-center border-b border-gray-700 shrink-0">
                 <div class="flex items-center gap-2 text-xs font-mono text-gray-300">
@@ -136,7 +182,6 @@
     </div>
 
     <script>
-        // ─────────────────────── Toasts ───────────────────────
         function showToast(message, type = 'info') {
             const container = document.getElementById('toastContainer');
             const toast = document.createElement('div');
@@ -149,7 +194,86 @@
             }, 4000);
         }
 
-        // ─────────────────────── Element refs ───────────────────────
+        function initThemeToggle() {
+            const saved = localStorage.getItem('theme');
+            if (saved === 'light') document.documentElement.classList.remove('dark');
+            else document.documentElement.classList.add('dark');
+            const btn = document.createElement('button');
+            btn.id = 'themeToggleBtn';
+            btn.textContent = '🌓';
+            btn.className = 'absolute top-4 right-4 text-xl z-50';
+            btn.onclick = () => {
+                document.documentElement.classList.toggle('dark');
+                const isDark = document.documentElement.classList.contains('dark');
+                localStorage.setItem('theme', isDark ? 'dark' : 'light');
+            };
+            document.body.appendChild(btn);
+        }
+
+        function initShortcuts() {
+            document.addEventListener('keydown', (e) => {
+                if ((e.ctrlKey || e.metaKey) && e.key === 's') {
+                    e.preventDefault();
+                    triggerRecompile();
+                }
+                if ((e.ctrlKey || e.metaKey) && e.key === 'p') {
+                    e.preventDefault();
+                    if (window.lastTaskId) {
+                        const a = document.createElement('a');
+                        a.href = `/download/${window.lastTaskId}`;
+                        a.download = `output_${window.lastTaskId}.pdf`;
+                        a.click();
+                    }
+                }
+                if ((e.ctrlKey || e.metaKey) && e.key === 'b') {
+                    e.preventDefault();
+                    toggleFileTree();
+                }
+            });
+        }
+
+        function toggleFileTree() {
+            const tree = document.getElementById('fileTree');
+            tree.classList.toggle('hidden');
+        }
+
+        function initImageDrop() {
+            document.addEventListener('dragover', (e) => e.preventDefault());
+            document.addEventListener('drop', async (e) => {
+                e.preventDefault();
+                const files = e.dataTransfer.files;
+                if (files.length === 0 || !editor) return;
+                const file = files[0];
+                if (!file.type.startsWith('image/')) { showToast('Only image files are allowed.', 'error'); return; }
+                const form = new FormData();
+                form.append('image', file);
+                try {
+                    const resp = await fetch('/upload-image', { method: 'POST', body: form });
+                    const data = await resp.json();
+                    const insertText = `\\includegraphics{${data.url}}`;
+                    const pos = editor.getPosition();
+                    editor.executeEdits('', [{ range: new monaco.Range(pos.lineNumber, pos.column, pos.lineNumber, pos.column), text: insertText }]);
+                    showToast('Image inserted.', 'success');
+                } catch (err) {
+                    showToast('Image upload failed.', 'error');
+                }
+            });
+        }
+
+        function initApp() {
+            initThemeToggle();
+            initShortcuts();
+            initImageDrop();
+            if (window.Split) {
+                Split(['#editorContainer > div:first-child', '#pdfContainer'], {
+                    sizes: [50, 50],
+                    minSize: [300, 300],
+                    gutterSize: 6,
+                    cursor: 'col-resize'
+                });
+            }
+        }
+
         const dropZone = document.getElementById('dropZone');
         const fileInput = document.getElementById('fileInput');
         const uploadView = document.getElementById('uploadView');
@@ -162,141 +286,119 @@
         const fileNameDisplay = document.getElementById('fileNameDisplay');
         const loadingOverlay = document.getElementById('loadingOverlay');
         const sourceLanguage = document.getElementById('sourceLanguage');
-        
         const logPanel = document.getElementById('logPanel');
         const logOutput = document.getElementById('logOutput');
         const closeLogBtn = document.getElementById('closeLogBtn');
-
-        // State
+        
         let editor = null;
         let currentFileName = '';
-        let currentFileExt = '';
         let recompiling = false;
         let isDirty = false;
         let ws = null;
+        window.lastTaskId = null;
 
-        // ─────────────────────── Monaco Init ───────────────────────
         require.config({ paths: { 'vs': 'https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.44.0/min/vs' }});
         require(['vs/editor/editor.main'], function() {
             editor = monaco.editor.create(monacoContainer, {
-                value: '',
-                language: 'plaintext',
-                theme: 'vs-dark',
-                automaticLayout: true,
-                minimap: { enabled: false },
-                scrollBeyondLastLine: false,
-                wordWrap: 'on'
+                value: '', language: 'plaintext', theme: 'vs-dark', automaticLayout: true, minimap: { enabled: false }
             });
-
+            initApp();
             editor.onDidChangeModelContent(() => {
-                if (!isDirty) {
-                    isDirty = true;
-                    recompileBtn.classList.add('btn-dirty');
-                }
-            });
-
-            editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, function() {
-                triggerRecompile();
+                if (!isDirty) { isDirty = true; recompileBtn.classList.add('btn-dirty'); }
             });
         });
 
-        // ─────────────────────── Upload ───────────────────────
         dropZone.addEventListener('click', () => fileInput.click());
         fileInput.addEventListener('change', e => { if (e.target.files.length > 0) handleFiles(e.target.files[0]); });
 
         async function handleFiles(file) {
             loadingOverlay.classList.remove('hidden');
             loadingOverlay.classList.add('flex');
-            
             try {
-                const name = file.name.toLowerCase();
                 currentFileName = file.name;
-                currentFileExt = '.' + name.split('.').pop();
-                
-                let textContent = "";
-                if (name.endsWith('.zip')) {
-                    const zip = await JSZip.loadAsync(file);
-                    let target = zip.file(/index\.html$/i)[0] || zip.file(/main\.tex$/i)[0];
-                    if (target) {
-                        textContent = await target.async('string');
-                        sourceLanguage.textContent = 'ZIP';
-                    }
-                } else {
-                    sourceLanguage.textContent = currentFileExt.toUpperCase().replace('.', '');
-                    textContent = await new Promise(res => {
-                        const reader = new FileReader();
-                        reader.onload = e => res(e.target.result);
-                        reader.readAsText(file);
-                    });
-                }
-
-                fileNameDisplay.textContent = file.name;
-                if (editor) {
-                    editor.setValue(textContent);
-                }
-                
+                const text = await file.text();
+                editor.setValue(text);
                 uploadView.classList.add('hidden');
                 splitView.classList.remove('hidden');
                 loadingOverlay.classList.add('hidden');
-            } catch(e) {
-                showToast(e.message, 'error');
-                loadingOverlay.classList.add('hidden');
-            }
+            } catch(e) { showToast(e.message, 'error'); loadingOverlay.classList.add('hidden'); }
         }
 
-        // ─────────────────────── Recompile & Download ───────────────────────
         async function triggerRecompile() {
             if (recompiling || !editor) return;
             recompiling = true;
             recompileBtn.disabled = true;
-            recompileBtnText.textContent = 'Compiling...';
             recompileIcon.classList.add('spin');
-            logOutput.textContent = '';
-            logPanel.classList.remove('translate-y-full');
-
             const content = editor.getValue();
             const formData = new FormData();
             formData.append('file', new Blob([content]), currentFileName);
-            
             try {
                 const response = await fetch('/convert', { method: 'POST', body: formData });
                 const data = await response.json();
-                if (data.status === "cached") {
-                    downloadPdfToDisk(data.task_id);
-                } else {
-                    connectWebSocket(data.task_id);
-                }
-            } catch(e) {
-                showToast(e.message, "error");
-                cleanupRecompileState();
-            }
+                window.lastTaskId = data.task_id;
+                if (data.status === "cached") loadPdfPreview(data.task_id);
+                else connectWebSocket(data.task_id);
+            } catch(e) { showToast(e.message, "error"); cleanupRecompileState(); }
         }
 
         function connectWebSocket(taskId) {
-            if (ws) ws.close();
             const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
             ws = new WebSocket(`${protocol}//${window.location.host}/ws/logs/${taskId}`);
             ws.onmessage = (event) => {
                 const msg = JSON.parse(event.data);
                 if (msg.log) appendLog(msg.log);
-                if (msg.status === 'success') { ws.close(); downloadPdfToDisk(taskId); }
-                else if (msg.status === 'error') { ws.close(); showToast("Failed", "error"); cleanupRecompileState(); }
+                if (msg.status === 'success') { ws.close(); loadPdfPreview(taskId); }
             };
         }
 
-        async function downloadPdfToDisk(taskId) {
-            const response = await fetch(`/download/${taskId}`);
-            const blob = await response.blob();
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url; a.download = `output_${taskId}.pdf`; a.click();
-            cleanupRecompileState();
+        async function loadPdfPreview(taskId) {
+            try {
+                const response = await fetch(`/download/${taskId}`);
+                if (!response.ok) throw new Error('PDF not ready or failed to generate');
+                const blob = await response.blob();
+                const url = URL.createObjectURL(blob);
+                
+                const pdfContainer = document.getElementById('pdfContainer');
+                pdfContainer.innerHTML = `<embed src="${url}" type="application/pdf" width="100%" height="100%" style="border:none;"/>`;
+
+                pdfContainer.onclick = async (event) => {
+                    const rect = pdfContainer.getBoundingClientRect();
+                    const x = event.clientX - rect.left;
+                    const y = event.clientY - rect.top;
+                    const page = 1;
+                    try {
+                        const resp = await fetch(`/synctex-query/${window.lastTaskId}?page=${page}&x=${x}&y=${y}`);
+                        if (!resp.ok) throw new Error('SyncTeX query failed');
+                        const data = await resp.json();
+                        const line = data.line;
+                        if (line && editor) {
+                            editor.revealLineInCenter(line);
+                            editor.setPosition({ lineNumber: line, column: 1 });
+                            editor.focus();
+                            showToast(`Moved to source line ${line}`, 'info');
+                        }
+                    } catch (err) {
+                        console.error('SyncTeX click error', err);
+                    }
+                };
+
+                showToast('PDF compiled successfully', 'success');
+            } catch (err) {
+                showToast(err.message, 'error');
+            } finally {
+                recompiling = false;
+                recompileBtn.disabled = false;
+                recompileBtnText.textContent = 'Compile PDF';
+                recompileIcon.classList.remove('spin');
+                isDirty = false;
+                recompileBtn.classList.remove('btn-dirty');
+            }
         }
 
         function cleanupRecompileState() {
             recompiling = false;
             recompileBtn.disabled = false;
-            recompileBtnText.textContent = 'Compile & Download PDF';
+            recompileBtnText.textContent = 'Compile PDF';
             recompileIcon.classList.remove('spin');
             if (editor) editor.setValue('');
             if (ws) ws.close();

@@ -89,3 +89,40 @@ async def download_pdf(task_id: str):
         media_type="application/pdf",
         filename=f"document_{task_id}.pdf"
     )
+
+@router.get("/synctex/{task_id}")
+async def get_synctex(task_id: str):
+    synctex_path = UPLOAD_DIR / task_id / "output.synctex.gz"
+    if not synctex_path.exists():
+        raise HTTPException(status_code=404, detail="SyncTeX file not found.")
+    return FileResponse(
+        path=str(synctex_path),
+        media_type="application/gzip",
+        filename=f"output_{task_id}.synctex.gz"
+    )
+
+@router.get("/synctex-query/{task_id}")
+async def synctex_query(task_id: str, page: int = 1, x: float = 0, y: float = 0):
+    """Query SyncTeX to map PDF coordinates to source line.
+    Uses the `synctex` command-line tool.
+    """
+    import subprocess
+    synctex_path = UPLOAD_DIR / task_id / "output.synctex.gz"
+    if not synctex_path.exists():
+        raise HTTPException(status_code=404, detail="SyncTeX file not found.")
+    # Build the synctex view command
+    cmd = ["synctex", "view", "-i", f"{page}:{x}:{y}", "-o", str(synctex_path)]
+    result = subprocess.run(cmd, capture_output=True, text=True)
+    if result.returncode != 0:
+        raise HTTPException(status_code=500, detail="SyncTeX query failed.")
+    line = None
+    for line_part in result.stdout.splitlines():
+        if line_part.startswith("Line:"):
+            try:
+                line = int(line_part.split(":")[1].strip())
+            except ValueError:
+                continue
+            break
+    if line is None:
+        raise HTTPException(status_code=404, detail="Line not found in SyncTeX output.")
+    return JSONResponse(content={"line": line})
